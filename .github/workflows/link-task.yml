@@ -1,0 +1,56 @@
+name: Link task issue
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+
+jobs:
+  link-task:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the task and link its issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { owner, repo } = context.repo;
+            if (pr.head.repo?.full_name !== pr.base.repo.full_name) {
+              core.setFailed('Автоматизация работает только с ветками этого репозитория.');
+              return;
+            }
+            const branchId = pr.head.ref.match(/(?:^|\/)([MNPSA]\d{2})(?=-|$)/i)?.[1]?.toUpperCase();
+            const titleIds = [...pr.title.matchAll(/\[([MNPSA]\d{2})\]/gi)].map(match => match[1].toUpperCase());
+            const ids = [...new Set([branchId, ...titleIds].filter(Boolean))];
+            if (ids.length !== 1) {
+              core.setFailed('Укажите один совпадающий ID задачи в ветке или заголовке PR.');
+              return;
+            }
+            const taskId = ids[0];
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner, repo, state: 'open', per_page: 100
+            });
+            const matches = issues.filter(issue => !issue.pull_request &&
+              issue.title.toUpperCase().startsWith(`[${taskId}]`));
+            if (matches.length !== 1) {
+              core.setFailed(`Для ${taskId} найдено открытых issue: ${matches.length}; нужна ровно одна.`);
+              return;
+            }
+            const marker = '<!-- roflomarket-task-link -->';
+            const body = pr.body || '';
+            const existing = body.indexOf(marker);
+            if (existing !== -1) {
+              core.info('Автоматическая связь уже добавлена; повторно изменять PR нельзя.');
+              const expected = `${marker}\nCloses #${matches[0].number}`;
+              if (!body.includes(expected)) core.setFailed('Автоматическая связь не соответствует задаче PR.');
+              return;
+            }
+            await github.rest.pulls.update({
+              owner, repo, pull_number: pr.number,
+              body: `${body.trimEnd()}\n\n${marker}\nCloses #${matches[0].number}\n`
+            });
