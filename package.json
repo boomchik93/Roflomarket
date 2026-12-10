@@ -1,0 +1,25 @@
+{
+  "name": "roflomarket",
+  "private": true,
+  "workspaces": [
+    "apps/gateway",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=24 <26"
+  },
+  "scripts": {
+    "lint": "npm run lint --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run test --workspaces",
+    "build": "npm run build --workspaces",
+    "dev:gateway": "npm run dev --workspace @roflomarket/gateway",
+    "dev:web": "npm run dev --workspace @roflomarket/web"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}
