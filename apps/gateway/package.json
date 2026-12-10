@@ -1,0 +1,5 @@
+{
+  "name": "@roflomarket/gateway", "private": true, "type": "module",
+  "scripts": { "dev": "tsx watch src/index.ts", "lint": "eslint src", "typecheck": "tsc --noEmit", "test": "tsx --test src/*.test.ts", "build": "tsc" },
+  "devDependencies": { "@types/node": "^24.10.0", "tsx": "^4.20.6" }
+}
