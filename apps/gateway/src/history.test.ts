@@ -39,6 +39,12 @@ test('history is private and paginates without losing equal timestamps', { skip:
   assert.equal((await read(a.cookie, '?cursor=invalid')).status, 400);
   const malformed = Buffer.from(JSON.stringify({ time: '2026-02-30T00:00:00.000000Z', id: randomUUID() })).toString('base64url');
   assert.equal((await read(a.cookie, '?cursor=' + malformed)).status, 400);
+  const yearZero = Buffer.from(JSON.stringify({ time: '0000-01-01T00:00:00.000000Z', id: randomUUID() })).toString('base64url');
+  const invalidYear = await read(a.cookie, '?cursor=' + yearZero);
+  assert.equal(invalidYear.status, 400);
+  assert.equal((await invalidYear.json()).error.field, 'cursor');
+  const yearOne = Buffer.from(JSON.stringify({ time: '0001-01-01T00:00:00.000000Z', id: randomUUID() })).toString('base64url');
+  assert.equal((await read(a.cookie, '?cursor=' + yearOne)).status, 200);
   const first = await (await read(a.cookie, '?limit=2')).json();
   const second = await (await read(a.cookie, '?limit=2&cursor=' + first.nextCursor)).json();
   assert.equal(first.ownerId, a.user.id);

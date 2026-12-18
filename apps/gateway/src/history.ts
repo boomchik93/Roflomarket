@@ -14,7 +14,7 @@ function parseCursor(value: string) {
     const { time, id } = decoded as Record<string, unknown>;
     if (typeof time !== 'string' || !timestamp.test(time) || typeof id !== 'string' || !uuid.test(id)) throw new Error();
     const date = new Date(time);
-    if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 19) !== time.slice(0, 19)) throw new Error();
+    if (time.startsWith('0000-') || Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 19) !== time.slice(0, 19)) throw new Error();
     return { time, id };
   } catch {
     throw new HttpError(400, 'INVALID_INPUT', 'cursor');
