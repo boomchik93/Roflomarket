@@ -11,7 +11,7 @@ export function PendingResultsView({ view }: { view: View }) {
     <h2 id="pending-results-heading">Нужно указать результат</h2>
     <p>Торги по вашим событиям завершены, ожидается подтверждение исхода.</p>
     <ul>{view.items.map(item => <li key={item.id}>
-      {item.question} — до {new Date(item.resultDeadline).toLocaleString()}
+      {item.question} — до {new Date(item.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}
     </li>)}</ul>
   </section>;
 }

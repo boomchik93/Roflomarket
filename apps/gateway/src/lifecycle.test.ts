@@ -117,12 +117,17 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
   });
   await t.test('delayed worker preserves scheduled close and retries failed cancellation', async () => {
     const id = await event('-73 hours');
-    const attempt = await processDueEvents(pool);
+    const failingSettlement: Settlement = async (client, eventId) => {
+      await client.query("INSERT INTO test_settlements(event_id,kind) VALUES ($1,'partial')", [eventId]);
+      throw new Error('injected partial cancellation failure');
+    };
+    const attempt = await processDueEvents(pool, failingSettlement);
     assert.ok(attempt.errors.length > 0);
     let row = (await pool.query('SELECT status,closed_at,closes_at FROM events WHERE id=$1', [id])).rows[0];
     assert.equal(row.status, 'AWAITING_OUTCOME');
     assert.equal(row.closed_at.toISOString(), row.closes_at.toISOString());
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_notifications WHERE event_id=$1', [id])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_settlements WHERE event_id=$1', [id])).rows[0].n, 0);
     await pool.query("UPDATE events SET cancellation_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [id]);
     await processDueEvents(pool, mock);
     row = (await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0];
