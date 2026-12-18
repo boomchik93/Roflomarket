@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react';
+import './events.css';
+
+type Side = 'YES' | 'NO';
+type Ratio = { numerator: string; denominator: string };
+export type MarketEvent = {
+  id: string;
+  question: string;
+  resolutionCriteria: string;
+  closesAt: string;
+  closedAt: string | null;
+  status: 'OPEN' | 'AWAITING_OUTCOME' | 'RESOLVED' | 'CANCELLED';
+  outcome: Side | null;
+  quotes: Record<Side, { unitPrice: Ratio; multiplier: Ratio }> | null;
+};
+type Feed = { items: MarketEvent[]; hasMore: boolean };
+type State = 'loading' | 'error' | 'missing' | Feed | MarketEvent;
+const labels = { YES: 'Да', NO: 'Нет' };
+const statuses = { OPEN: 'Открыто', AWAITING_OUTCOME: 'Ожидает результата',
+  CANCELLED: 'Отменено', RESOLVED: 'Завершено' };
+const date = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+});
+
+function coefficient(ratio: Ratio) {
+  const d = BigInt(ratio.denominator);
+  const value = (100n * BigInt(ratio.numerator) + d / 2n) / d;
+  return '×' + value / 100n + ',' + String(value % 100n).padStart(2, '0');
+}
+
+export function EventCard({ event, search = '', detail = false }: {
+  event: MarketEvent; search?: string; detail?: boolean;
+}) {
+  const params = new URLSearchParams(search);
+  const selected = params.get('outcome');
+  const href = '/events/' + event.id;
+  const time = event.closedAt ?? event.closesAt;
+  const Heading = detail ? 'h1' : 'h2';
+  return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
+    <div className="event-meta">
+      <span className={'status ' + event.status}>{statuses[event.status]}</span>
+      <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>
+    </div>
+    <Heading>{detail ? event.question : <a href={href + search}>{event.question}</a>}</Heading>
+    {detail && <><h2>Условие результата</h2><p>{event.resolutionCriteria}</p></>}
+    {event.outcome && <strong>Итог — {labels[event.outcome]}</strong>}
+    {event.status === 'CANCELLED' && <p>Событие отменено. Торги закрыты.</p>}
+    {event.status === 'AWAITING_OUTCOME' && <p>Торги закрыты. Ждём решения автора.</p>}
+    {event.status === 'OPEN' && event.quotes && <>
+      <div className="quote-title">Текущие котировки</div>
+      <div className="outcomes">{(['YES','NO'] as const).map(side => {
+        const query = new URLSearchParams(params);
+        query.set('outcome', side);
+        return <a key={side} href={href + '?' + query} aria-current={detail && selected === side || undefined}>
+          {labels[side]} <b>{coefficient(event.quotes![side].multiplier)}</b>
+        </a>;
+      })}</div>
+      {detail && <p className="quote-note">Итоговый коэффициент зависит от суммы покупки. Выбор исхода не списывает средства.</p>}
+    </>}
+    {!detail && <a className="more" href={href + search}>Подробнее <span aria-hidden="true">→</span></a>}
+  </article>;
+}
+
+function validEvent(event: MarketEvent) {
+  if (!event || typeof event.id !== 'string' || typeof event.question !== 'string'
+      || typeof event.resolutionCriteria !== 'string' || !Object.hasOwn(statuses, event.status)
+      || !Number.isFinite(Date.parse(event.closedAt ?? event.closesAt))) return false;
+  if (event.status !== 'OPEN') return event.quotes === null;
+  return (['YES', 'NO'] as const).every(side => {
+    const ratio = event.quotes?.[side]?.multiplier;
+    return ratio && /^[1-9]\d*$/.test(ratio.numerator) && /^[1-9]\d*$/.test(ratio.denominator);
+  });
+}
+export async function fetchEvents(path: string, signal: AbortSignal): Promise<State> {
+  const res = await fetch('/api' + path, { signal });
+  if (!res.ok) {
+    if (path.startsWith('/events/') && [400,404].includes(res.status)) return 'missing';
+    return 'error';
+  }
+  const body = await res.json();
+  if (path.startsWith('/events/')) return validEvent(body) ? body : 'error';
+  return Array.isArray(body?.items) && body.items.every(validEvent) && typeof body.hasMore === 'boolean'
+    ? body : 'error';
+}
+
+export function EventView({ state, search, retry }: { state: State; search: string; retry: () => void }) {
+  if (state === 'loading') return <p role="status">Загружаем события…</p>;
+  if (state === 'error') return <div role="alert">Не удалось загрузить данные. <button onClick={retry}>Повторить</button></div>;
+  if (state === 'missing') return <h1>Событие не найдено</h1>;
+  if (!('items' in state)) return <EventCard detail event={state} search={search} />;
+  const params = new URLSearchParams(search);
+  const page = Number(params.get('page') || 1);
+  const link = (n: number) => {
+    const next = new URLSearchParams(params);
+    next.set('page', String(n));
+    return '/?' + next;
+  };
+  return <>
+    {!state.items.length && <p role="status">Событий не найдено. <a href="/">Показать все события</a></p>}
+    <div className="event-grid">{state.items.map(event => <EventCard key={event.id} event={event} search={search} />)}</div>
+    {(page > 1 || state.hasMore) && <nav aria-label="Страницы">
+      {page > 1 && <a href={link(page-1)}>← Назад</a>} Страница {page}
+      {state.hasMore && <a href={link(page+1)}>Далее →</a>}
+    </nav>}
+  </>;
+}
+
+export function Events({ pathname = globalThis.location?.pathname ?? '/', search = globalThis.location?.search ?? '' }) {
+  const detail = pathname.startsWith('/events/');
+  const params = new URLSearchParams(search);
+  params.delete('outcome');
+  const feed = params.size ? '?' + params : '';
+  const path = detail ? pathname : '/events' + feed;
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ path: string; state: State }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const update = (state: State) => {
+      if (!controller.signal.aborted) setResult({ path, state });
+    };
+    update('loading');
+    fetchEvents(path, controller.signal).then(update).catch(() => update('error'));
+    return () => controller.abort();
+  }, [path, attempt]);
+  useEffect(() => {
+    if (!result || typeof result.state === 'string') return;
+    const items = 'items' in result.state ? result.state.items : [result.state];
+    if (!detail && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    const next = Math.min(...items.filter(item => item.status === 'OPEN').map(item => Date.parse(item.closesAt)));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setAttempt(n => n + 1), Math.min(2147483647, Math.max(5000, next - Date.now() + 500)));
+    return () => clearTimeout(timer);
+  }, [result, detail]);
+  return <section className="events">
+    {detail ? <a className="back" href={'/' + feed + '#' + pathname.slice(8)}>← К списку событий</a> : <>
+      <h1>Лента событий</h1>
+      <form action="/" role="search">
+        <input type="search" name="q" maxLength={200} aria-label="Поиск событий" placeholder="Поиск событий" defaultValue={params.get('q') ?? ''} />
+        <select name="filter" aria-label="Статус" defaultValue={params.get('filter') ?? 'all'}>
+          <option value="all">Все события</option><option value="open">Открытые</option><option value="finished">Завершённые</option>
+        </select>
+        <select name="sort" aria-label="Сортировка" defaultValue={params.get('sort') ?? 'soon'}>
+          <option value="soon">Сначала ближайшие</option><option value="late">Сначала поздние</option>
+        </select>
+        <button>Применить</button>
+      </form>
+    </>}
+    <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => setAttempt(n => n+1)} />
+  </section>;
+}
