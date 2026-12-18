@@ -47,5 +47,5 @@ export async function listHistory(pool: pg.Pool, userId: string, search: URLSear
   const last = items.at(-1);
   const nextCursor = rows.length > limit && last
     ? Buffer.from(JSON.stringify({ time: last.createdAt, id: last.id })).toString('base64url') : null;
-  return { items, nextCursor };
+  return { ownerId: userId, items, nextCursor };
 }
