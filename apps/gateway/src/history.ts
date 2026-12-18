@@ -36,10 +36,13 @@ export async function listHistory(pool: pg.Pool, userId: string, search: URLSear
   const { rows } = await pool.query(`
     SELECT a.id, a.kind, a.amount::text AS amount,
            to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "createdAt",
-           t.event_id AS "eventId", e.question, t.outcome, t.shares::text AS shares
+           e.id AS "eventId", e.question,
+           CASE WHEN a.kind='PAYOUT' THEN e.outcome ELSE t.outcome END AS outcome,
+           t.shares::text AS shares
     FROM account_entries a
     LEFT JOIN trades t ON t.id = a.id AND t.user_id = a.user_id
-    LEFT JOIN events e ON e.id = t.event_id
+    LEFT JOIN event_entries s ON s.id = a.id AND s.kind = a.kind AND a.kind IN ('PAYOUT','REFUND')
+    LEFT JOIN events e ON e.id = COALESCE(t.event_id, s.event_id)
     WHERE a.user_id = $1 AND ($2::timestamptz IS NULL OR (a.created_at, a.id) < ($2::timestamptz, $3::uuid))
     ORDER BY a.created_at DESC, a.id DESC LIMIT $4`,
   [userId, cursor?.time ?? null, cursor?.id ?? null, limit + 1]);

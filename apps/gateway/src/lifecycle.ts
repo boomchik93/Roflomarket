@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { settleEvent } from './settlement.js';
 import type pg from 'pg';
 import { HttpError } from './http-error.js';
 
@@ -6,7 +7,7 @@ type Action = 'close' | 'resolve' | 'cancel';
 type Outcome = 'YES' | 'NO';
 type FinancialAction = { kind: 'resolve'; outcome: Outcome } | { kind: 'cancel'; automatic: boolean };
 export type Settlement = (client: pg.PoolClient, eventId: string, action: FinancialAction) => Promise<void>;
-const unavailable: Settlement = async () => { throw new HttpError(503, 'SETTLEMENT_UNAVAILABLE'); };
+
 const idPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const hours72 = 72 * 60 * 60 * 1000;
 
@@ -49,7 +50,7 @@ async function effectiveClose(client: pg.PoolClient, event: pg.QueryResultRow, n
   return event;
 }
 export async function transition(pool: pg.Pool, userId: string, eventId: string, action: Action,
-  data: Record<string, unknown>, key: unknown, settlement: Settlement = unavailable) {
+  data: Record<string, unknown>, key: unknown, settlement: Settlement = settleEvent) {
   if (!idPattern.test(eventId)) throw new HttpError(400, 'INVALID_INPUT', 'eventId');
   if (typeof key !== 'string' || !key.trim() || key.length > 200) throw new HttpError(400, 'INVALID_INPUT', 'Idempotency-Key');
   if (action === 'resolve') {
@@ -94,7 +95,7 @@ export async function transition(pool: pg.Pool, userId: string, eventId: string,
 }
 
 // Each worker claims events under a row lock; failures are deferred and do not block the batch.
-export async function processDueEvents(pool: pg.Pool, settlement: Settlement = unavailable) {
+export async function processDueEvents(pool: pg.Pool, settlement: Settlement = settleEvent) {
   const errors: string[] = [];
   const attempted: string[] = [];
   for (let i = 0; i < 100; i++) {
