@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { processDueEvents, transition, type Settlement } from './lifecycle.js';
 import { HttpError } from './http-error.js';
+import { trade } from './trades.js';
 
 test('S02 lifecycle, locking and transactional settlement adapter', { skip: !process.env.DATABASE_URL }, async t => {
   const connectionString = process.env.DATABASE_URL;
@@ -25,6 +26,7 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
   async function event(offset: string) {
     const id = randomUUID();
     await pool.query(`INSERT INTO events(id,creator_id,question,resolution_criteria,closes_at) VALUES ($1,$2,'Q','C',clock_timestamp()+interval '${offset}')`, [id, author]);
+    await pool.query('INSERT INTO event_banks(event_id,balance) VALUES ($1,500)', [id]);
     return id;
   }
   const mock: Settlement = async (client, id, action) => {
@@ -37,8 +39,20 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     assert.deepEqual(a, b);
     assert.equal(a.status, 'AWAITING_OUTCOME');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM idempotency_keys WHERE operation=$1', ['close:' + id])).rows[0].n, 1);
-    const { trade } = await import('./trades.js');
     await assert.rejects(trade(pool, author, id, 'buy', { outcome: 'YES', amount: '1', expectedShares: '1' }, 'trade'), (e: unknown) => e instanceof HttpError && e.code === 'INVALID_STATE');
+  });
+  await t.test('a concurrent trade is fully included or rejected when the event closes', async () => {
+    const id = await event('1 day');
+    const [closed, purchase] = await Promise.allSettled([
+      transition(pool, author, id, 'close', {}, 'close-race'),
+      trade(pool, author, id, 'buy', { outcome: 'YES', amount: '1', expectedShares: '1' }, 'trade-race'),
+    ]);
+    assert.equal(closed.status, 'fulfilled');
+    if (purchase.status === 'rejected') assert.equal(purchase.reason.code, 'INVALID_STATE');
+    const row = (await pool.query('SELECT balance::int FROM event_banks WHERE event_id=$1', [id])).rows[0];
+    const count = (await pool.query('SELECT count(*)::int AS n FROM trades WHERE event_id=$1', [id])).rows[0].n;
+    assert.equal(row.balance, purchase.status === 'fulfilled' ? 501 : 500);
+    assert.equal(count, purchase.status === 'fulfilled' ? 1 : 0);
   });
   await t.test('missing settlement prevents false result and rolls back', async () => {
     const id = await event('1 day');
