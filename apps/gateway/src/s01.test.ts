@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { createApp } from './app.js';
@@ -27,6 +28,25 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await post('/api/auth/login', { ...credentials, password: 'incorrect' })).status, 401);
     assert.equal((await post('/api/auth/login', { ...credentials, login: 'sonya2026' })).status, 200);
     assert.equal((await fetch(root + '/api/auth/session', { headers: { cookie: sessionCookie } })).status, 200);
+    for (const endpoint of ['/api/auth/register', '/api/auth/login']) {
+      const response = await post(endpoint, credentials, { cookie: sessionCookie });
+      assert.equal(response.status, 409);
+      assert.equal((await response.json()).error.code, 'ALREADY_AUTHENTICATED');
+    }
+    const registration = { login: 'testuser2026', password: 'пароль123' };
+    const bytes = Buffer.from(JSON.stringify(registration));
+    const cut = bytes.indexOf(Buffer.from('п')) + 1;
+    const splitStatus = await new Promise<number>((resolve, reject) => {
+      const req = request(root + '/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' } }, res => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode!));
+      });
+      req.on('error', reject);
+      req.write(bytes.subarray(0, cut));
+      setTimeout(() => req.end(bytes.subarray(cut)), 25);
+    });
+    assert.equal(splitStatus, 201);
+    assert.equal((await post('/api/auth/login', registration)).status, 200);
     const event = { question: 'Будет ли снег?', resolutionCriteria: 'По данным метеостанции', closesAt: '2099-01-01T00:00:00Z' };
     assert.equal((await post('/api/events', event, { 'idempotency-key': 'guest' })).status, 401);
     const headers = { cookie: sessionCookie, 'idempotency-key': 'same-key' };
@@ -35,6 +55,7 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await events[0].json()).id, (await events[1].json()).id);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_entries')).rows[0].n, 1);
     assert.equal((await pool.query('SELECT balance::text AS balance FROM event_banks')).rows[0].balance, '500');
+    assert.equal((await pool.query("SELECT a.balance::text AS balance FROM accounts a JOIN users u ON u.id=a.user_id WHERE u.login_key='sonya2026'")).rows[0].balance, '1000');
     assert.equal((await post('/api/events', { ...event, question: 'Другой вопрос?' }, headers)).status, 409);
     assert.equal((await post('/api/events', event, { ...headers, origin: 'https://evil.example' })).status, 403);
     assert.equal((await post('/api/events', { ...event, closesAt: '2099-02-30T12:00:00Z' }, { ...headers, 'idempotency-key': 'invalid-date' })).status, 400);
@@ -45,6 +66,15 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM idempotency_keys WHERE key='rollback-test'")).rows[0].n, 0);
     await pool.query('DROP TRIGGER fail_reserve ON event_entries');
     assert.equal((await post('/api/events', event, { ...headers, 'idempotency-key': 'rollback-test' })).status, 201);
+    await pool.query(`CREATE FUNCTION reject_initial_entry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected registration failure' USING ERRCODE = '23505', CONSTRAINT = 'other_constraint'; END $$`);
+    await pool.query('CREATE TRIGGER fail_initial BEFORE INSERT ON account_entries FOR EACH ROW EXECUTE FUNCTION reject_initial_entry()');
+    const failed = await post('/api/auth/register', { login: 'rollback2026', password: 'password123' });
+    assert.equal(failed.status, 503);
+    assert.equal((await failed.json()).error.code, 'TEMPORARILY_UNAVAILABLE');
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM users WHERE login_key='rollback2026'")).rows[0].n, 0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM accounts a LEFT JOIN users u ON u.id=a.user_id WHERE u.id IS NULL')).rows[0].n, 0);
+    await pool.query('DROP TRIGGER fail_initial ON account_entries');
+    assert.equal((await post('/api/auth/register', { login: 'rollback2026', password: 'password123' })).status, 201);
     assert.equal((await post('/api/auth/logout', {}, { cookie: sessionCookie })).status, 204);
     assert.equal((await post('/api/events', event, headers)).status, 401);
   } finally {

@@ -30,12 +30,16 @@ async function checkPassword(password: string, encoded: string) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 async function readBody(req: IncomingMessage): Promise<Data> {
-  let body = '';
+  const chunks: Buffer[] = [];
+  let length = 0;
   for await (const chunk of req) {
-    body += chunk.toString();
-    if (Buffer.byteLength(body) > 16384) throw new HttpError(413, 'BODY_TOO_LARGE');
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    length += bytes.length;
+    if (length > 16384) throw new HttpError(413, 'BODY_TOO_LARGE');
+    chunks.push(bytes);
   }
   try {
+    const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
     const data: unknown = JSON.parse(body);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return invalid();
     return data as Data;
@@ -103,6 +107,7 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         setCookie(res, '', 0); return send(res, 204);
       }
       if (req.method === 'POST' && path === '/api/auth/register') {
+        if (await getUser(pool, req)) throw new HttpError(409, 'ALREADY_AUTHENTICATED');
         const { login, password } = validateCredentials(await readBody(req));
         const passwordHash = await hashPassword(password), id = randomUUID(), token = randomBytes(32).toString('hex');
         const client = await pool.connect();
@@ -115,12 +120,13 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
           await client.query('COMMIT');
         } catch (e) {
           await client.query('ROLLBACK');
-          if (e && typeof e === 'object' && 'code' in e && e.code === '23505') throw new HttpError(409, 'LOGIN_TAKEN');
+          if (e && typeof e === 'object' && 'code' in e && e.code === '23505' && 'constraint' in e && e.constraint === 'users_login_key_key') throw new HttpError(409, 'LOGIN_TAKEN');
           throw e;
         } finally { client.release(); }
         setCookie(res, token, lifetime); return send(res, 201, { user: { id, login, balance: '1000' } });
       }
       if (req.method === 'POST' && path === '/api/auth/login') {
+        if (await getUser(pool, req)) throw new HttpError(409, 'ALREADY_AUTHENTICATED');
         const { login, password } = validateCredentials(await readBody(req));
         const result = await pool.query('SELECT u.id,u.login,u.password_hash,a.balance::text AS balance FROM users u JOIN accounts a ON a.user_id=u.id WHERE u.login_key=$1', [login.toLowerCase()]);
         const user = result.rows[0];
