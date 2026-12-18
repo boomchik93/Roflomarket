@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, getSession, login, register, type User } from "./api";
+import { notifyAuthenticationChanged } from "./authEvents";
 
 type FieldErrors = { login?: string; password?: string };
 
@@ -78,6 +79,7 @@ export function AuthPage({
     setMessage("");
     if (Object.keys(invalid).length) return;
     setBusy(true);
+    notifyAuthenticationChanged();
     try {
       finish(
         await (isRegister ? register : login)(loginValue.trim(), password),
@@ -119,6 +121,7 @@ export function AuthPage({
         );
       }
     } finally {
+      notifyAuthenticationChanged();
       setBusy(false);
     }
   }
@@ -127,6 +130,7 @@ export function AuthPage({
     if (busy) return;
     setBusy(true);
     setMessage("");
+    notifyAuthenticationChanged();
     try {
       finish(await login(loginValue.trim(), password));
     } catch (error) {
@@ -146,6 +150,7 @@ export function AuthPage({
           "Не удалось проверить вход. Результат регистрации пока неизвестен; попробуйте войти ещё раз.",
         );
     } finally {
+      notifyAuthenticationChanged();
       setBusy(false);
     }
   }

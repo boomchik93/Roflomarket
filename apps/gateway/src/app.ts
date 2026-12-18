@@ -2,15 +2,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { HttpError } from './http-error.js';
+import { trade, listPositions } from './trades.js';
+import { listPendingResults, transition, type Settlement } from './lifecycle.js';
+import { listHistory } from './history.js';
 
 const scrypt = promisify(callbackScrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const lifetime = 2 * 24 * 60 * 60;
 type Data = Record<string, unknown>;
 
-class HttpError extends Error {
-  constructor(public status: number, public code: string, public field?: string) { super(code); }
-}
 function invalid(field?: string): never { throw new HttpError(400, 'INVALID_INPUT', field); }
 function validateCredentials(data: Data) {
   if (Object.keys(data).some(k => !['login', 'password'].includes(k))) invalid();
@@ -29,7 +30,7 @@ async function checkPassword(password: string, encoded: string) {
   const expected = Buffer.from(hex, 'hex');
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
-async function readBody(req: IncomingMessage): Promise<Data> {
+async function readBody(req: IncomingMessage, allowEmpty = false): Promise<Data> {
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of req) {
@@ -40,6 +41,7 @@ async function readBody(req: IncomingMessage): Promise<Data> {
   }
   try {
     const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+    if (allowEmpty && !body.trim()) return {};
     const data: unknown = JSON.parse(body);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return invalid();
     return data as Data;
@@ -66,7 +68,9 @@ function send(res: ServerResponse, status: number, data?: unknown) {
   res.end(data === undefined ? undefined : JSON.stringify(data));
 }
 function error(res: ServerResponse, e: unknown) {
-  if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, ...(e.field ? { field: e.field } : {}), message: e.code } });
+  if (e instanceof HttpError) return send(res, e.status, {
+    error: { code: e.code, field: e.field, message: e.code }, quote: e.quote,
+  });
   console.error('Request failed', e instanceof Error ? e.message : 'unknown error');
   return send(res, 503, { error: { code: 'TEMPORARILY_UNAVAILABLE', message: 'Сервис временно недоступен' } });
 }
@@ -94,10 +98,11 @@ function validateEvent(data: Data) {
   if (Number.isNaN(date.getTime())) invalid('closesAt');
   return { question: (data.question as string).trim(), resolutionCriteria: (data.resolutionCriteria as string).trim(), closesAt: date.toISOString() };
 }
-export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })) {
+export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }), settlement?: Settlement) {
   return createServer((req, res) => {
     void (async () => {
-      const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const path = url.pathname;
       if (req.method === 'GET' && path === '/health') return send(res, 200, { status: 'ok' });
       if (req.method === 'POST' && !originAllowed(req)) throw new HttpError(403, 'ORIGIN_FORBIDDEN');
       if (req.method === 'GET' && path === '/api/auth/session') return send(res, 200, { user: await getUser(pool, req) });
@@ -135,6 +140,37 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         const token = randomBytes(32).toString('hex');
         await pool.query("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '2 days')", [digest(token), user.id]);
         setCookie(res, token, lifetime); return send(res, 200, { user: { id: user.id, login: user.login, balance: user.balance } });
+      }
+      if (req.method === 'GET' && path === '/api/me/positions') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await listPositions(pool, user.id));
+      }
+      if (req.method === 'GET' && path === '/api/me/pending-results') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await listPendingResults(pool, user.id));
+      }
+
+      if (req.method === 'GET' && path === '/api/me/history') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await listHistory(pool, user.id, url.searchParams));
+      }
+      const market = /^\/api\/events\/([^/]+)\/(quote|buy|sell)$/.exec(path);
+      if (req.method === 'POST' && market) {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await trade(pool, user.id, market[1].toLowerCase(), market[2],
+          await readBody(req), req.headers['idempotency-key']));
+      }
+      const lifecycle = /^\/api\/events\/([^/]+)\/(close|resolve|cancel)$/.exec(path);
+      if (req.method === 'POST' && lifecycle) {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const action = lifecycle[2] as 'close' | 'resolve' | 'cancel';
+        return send(res, 200, await transition(pool, user.id, lifecycle[1].toLowerCase(), action,
+          await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement));
       }
       if (req.method === 'POST' && path === '/api/events') {
         const user = await getUser(pool, req);

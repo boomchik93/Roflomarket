@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthPage } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
+import { notifyAuthenticationChanged } from "./authEvents";
+import { OperationHistory } from "./OperationHistory";
+import { PendingResults } from "./PendingResults";
 import "./styles.css";
 
 type Session =
@@ -42,6 +45,8 @@ function Account({ session }: { session: Session }) {
         <p className="balance">
           {session.user.balance} <span>тугриков</span>
         </p>
+        <PendingResults />
+        <OperationHistory />
         <Link to="/">Вернуться к ленте</Link>
       </section>
     </main>
@@ -68,6 +73,7 @@ export function App() {
     if (logoutBusy) return;
     setLogoutBusy(true);
     setLogoutError("");
+    notifyAuthenticationChanged();
     try {
       await logout();
       setSession({ status: "guest" });
@@ -76,6 +82,7 @@ export function App() {
         "Не удалось выйти. Проверьте соединение и попробуйте ещё раз.",
       );
     } finally {
+      notifyAuthenticationChanged();
       setLogoutBusy(false);
     }
   }

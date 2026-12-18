@@ -3,7 +3,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { renderToStaticMarkup } from "react-dom/server";
 import { App } from "./App";
+import { PendingResultsView } from "./PendingResults";
+
+vi.mock("./OperationHistory", () => ({
+  OperationHistory: () => <div>История операций</div>,
+}));
+vi.mock("./PendingResults", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./PendingResults")>()),
+  PendingResults: () => <div>Ожидающие результаты</div>,
+}));
 
 const user = { id: "user-1", login: "polina_2026", balance: "1000" };
 function json(data: unknown, status = 200) {
@@ -36,6 +46,8 @@ test("a guest is sent to login and returns to a protected page after a successfu
   await actor.type(screen.getByLabelText("Пароль"), "test pass 2026");
   await actor.click(screen.getByRole("button", { name: "Войти" }));
   expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(screen.getByText("История операций")).toBeTruthy();
+  expect(screen.getByText("Ожидающие результаты")).toBeTruthy();
   expect(screen.getByText("1000")).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/login");
@@ -43,6 +55,42 @@ test("a guest is sent to login and returns to a protected page after a successfu
     login: "polina_2026",
     password: "test pass 2026",
   });
+});
+
+test("pending results prompt only shows events needing an outcome", () => {
+  expect(renderToStaticMarkup(<PendingResultsView view={{ kind: "guest" }} />)).toBe("");
+  expect(renderToStaticMarkup(<PendingResultsView view={{ kind: "ready", items: [] }} />)).toBe("");
+  const html = renderToStaticMarkup(<PendingResultsView view={{ kind: "ready", items: [
+    { id: "one", question: "Будет ли снег?", resultDeadline: "2030-01-01T10:00:00Z" },
+  ] }} />);
+  expect(html).toContain("Нужно указать результат");
+  expect(html).toContain("Будет ли снег?");
+  expect(renderToStaticMarkup(<PendingResultsView view={{ kind: "error" }} />)).toContain("Не удалось проверить");
+});
+
+test("notifies other interface components before and after a login request", async () => {
+  const steps: string[] = [];
+  const onChange = () => steps.push("auth changed");
+  window.addEventListener("roflomarket:auth-changed", onChange);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/auth/session") return json({ user: null });
+    if (url === "/api/auth/login") {
+      steps.push("login request");
+      return json({ user });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+  try {
+    const actor = userEvent.setup();
+    open("/login");
+    await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
+    await actor.type(screen.getByLabelText("Пароль"), "correct_pass");
+    await actor.click(screen.getByRole("button", { name: "Войти" }));
+    await screen.findByText("Привет, polina_2026!");
+    expect(steps).toEqual(["auth changed", "login request", "auth changed"]);
+  } finally {
+    window.removeEventListener("roflomarket:auth-changed", onChange);
+  }
 });
 
 test("invalid input and wrong credentials are shown without losing the input", async () => {
