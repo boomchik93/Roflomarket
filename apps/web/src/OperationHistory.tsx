@@ -138,7 +138,7 @@ export function OperationHistory() {
     };
   }, [load]);
 
-  return <section aria-labelledby="history-title">
+  return <section className="operation-history" aria-labelledby="history-title">
     <h2 id="history-title">История операций</h2>
     {items.length > 0 && <ul>{items.map(operation => <HistoryItem key={operation.id} operation={operation} />)}</ul>}
     {loading && <p role="status">Загрузка истории…</p>}
