@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
+import { subscribeToAuthenticationChanges } from './authEvents';
+import { createPendingResultsPoller, type PendingView } from './pendingResultsPoller';
 
-type PendingEvent = { id: string; question: string; resultDeadline: string };
-type View = { kind: 'guest' } | { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: PendingEvent[] };
-
-export function PendingResultsView({ view }: { view: View }) {
+export function PendingResultsView({ view }: { view: PendingView }) {
   if (view.kind === 'guest' || view.kind === 'loading') return null;
   if (view.kind === 'error') return <p role="status">Не удалось проверить события, ожидающие результата.</p>;
   if (!view.items.length) return null;
@@ -17,24 +16,23 @@ export function PendingResultsView({ view }: { view: View }) {
 }
 
 export function PendingResults() {
-  const [view, setView] = useState<View>({ kind: 'loading' });
+  const [view, setView] = useState<PendingView>({ kind: 'loading' });
   useEffect(() => {
-    let active = true;
-    async function refresh() {
-      try {
-        const response = await fetch('/api/me/pending-results');
-        if (!active) return;
-        if (response.status === 401) { setView({ kind: 'guest' }); return; }
-        if (!response.ok) throw new Error('Request failed');
-        const result: { items: PendingEvent[] } = await response.json();
-        if (active) setView({ kind: 'ready', items: result.items });
-      } catch {
-        if (active) setView({ kind: 'error' });
-      }
-    }
-    void refresh();
-    const timer = setInterval(() => { void refresh(); }, 30_000);
-    return () => { active = false; clearInterval(timer); };
+    const poller = createPendingResultsPoller(setView);
+    const refresh = () => { void poller.refresh(); };
+    const refreshOnVisible = () => { if (document.visibilityState === 'visible') refresh(); else poller.invalidate(); };
+    const unsubscribe = subscribeToAuthenticationChanges(refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refreshOnVisible);
+    refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => {
+      poller.stop();
+      clearInterval(timer);
+      unsubscribe();
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
+    };
   }, []);
   return <PendingResultsView view={view} />;
 }

@@ -38,7 +38,7 @@ export async function listPendingResults(pool: pg.Pool, userId: string) {
     WHERE n.user_id=$1 AND e.status='AWAITING_OUTCOME'
       AND e.closed_at + interval '72 hours' >= clock_timestamp()
     ORDER BY n.created_at DESC, n.event_id DESC`, [userId]);
-  return { items: rows.map(publicEvent) };
+  return { userId, items: rows.map(publicEvent) };
 }
 async function effectiveClose(client: pg.PoolClient, event: pg.QueryResultRow, now: Date) {
   if (event.status === 'OPEN' && now.getTime() >= new Date(event.closes_at).getTime()) {

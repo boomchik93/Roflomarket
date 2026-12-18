@@ -58,6 +58,8 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     assert.equal((await fetch(url + '/api/me/pending-results')).status, 401);
     const authorList = await (await fetch(url + '/api/me/pending-results', { headers: { cookie: 'sid=' + authorToken } })).json();
     const outsiderList = await (await fetch(url + '/api/me/pending-results', { headers: { cookie: 'sid=' + outsiderToken } })).json();
+    assert.equal(authorList.userId, author);
+    assert.equal(outsiderList.userId, outsider);
     assert.ok(authorList.items.some((item: { id: string }) => item.id === id));
     assert.equal(outsiderList.items.some((item: { id: string }) => item.id === id), false);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_notifications WHERE event_id=$1', [id])).rows[0].n, 1);
