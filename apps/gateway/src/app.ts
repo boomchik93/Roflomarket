@@ -79,7 +79,7 @@ async function getUser(pool: pg.Pool, req: IncomingMessage) {
 function validateEvent(data: Data) {
   if (Object.keys(data).some(k => !['question', 'resolutionCriteria', 'closesAt'].includes(k))) invalid();
   if (typeof data.question !== 'string' || [...data.question.trim()].length < 1 || [...data.question.trim()].length > 500) invalid('question');
-  if (typeof data.resolutionCriteria !== 'string' || !data.resolutionCriteria.trim()) invalid('resolutionCriteria');
+  if (typeof data.resolutionCriteria !== 'string' || [...data.resolutionCriteria.trim()].length < 1 || [...data.resolutionCriteria.trim()].length > 500) invalid('resolutionCriteria');
   const raw = data.closesAt;
   if (typeof raw !== 'string') invalid('closesAt');
   const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.exec(raw as string);

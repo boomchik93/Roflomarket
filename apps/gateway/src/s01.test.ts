@@ -59,10 +59,17 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await post('/api/events', { ...event, question: 'Другой вопрос?' }, headers)).status, 409);
     assert.equal((await post('/api/events', event, { ...headers, origin: 'https://evil.example' })).status, 403);
     assert.equal((await post('/api/events', { ...event, closesAt: '2099-02-30T12:00:00Z' }, { ...headers, 'idempotency-key': 'invalid-date' })).status, 400);
+    const tooLong = await post('/api/events', { ...event, resolutionCriteria: '😀'.repeat(501) }, { ...headers, 'idempotency-key': 'long-criteria' });
+    assert.equal(tooLong.status, 400);
+    assert.equal((await tooLong.json()).error.field, 'resolutionCriteria');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 1);
+    const limit = await post('/api/events', { ...event, resolutionCriteria: ' ' + '😀'.repeat(500) + ' ' }, { ...headers, 'idempotency-key': 'criteria-limit' });
+    assert.equal(limit.status, 201);
+    assert.equal((await limit.json()).resolutionCriteria, '😀'.repeat(500));
     await pool.query(`CREATE FUNCTION reject_event_entry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$`);
     await pool.query('CREATE TRIGGER fail_reserve BEFORE INSERT ON event_entries FOR EACH ROW EXECUTE FUNCTION reject_event_entry()');
     assert.equal((await post('/api/events', event, { ...headers, 'idempotency-key': 'rollback-test' })).status, 503);
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 2);
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM idempotency_keys WHERE key='rollback-test'")).rows[0].n, 0);
     await pool.query('DROP TRIGGER fail_reserve ON event_entries');
     assert.equal((await post('/api/events', event, { ...headers, 'idempotency-key': 'rollback-test' })).status, 201);
