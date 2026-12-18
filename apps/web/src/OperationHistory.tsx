@@ -17,7 +17,23 @@ function label(operation: Operation) {
   if (operation.kind === 'initial') return 'Начисление при регистрации';
   if (operation.kind === 'BUY') return 'Покупка долей';
   if (operation.kind === 'SELL') return 'Продажа долей';
+  if (operation.kind === 'PAYOUT') return 'Выплата за выигрыш';
+  if (operation.kind === 'REFUND') return 'Возврат при отмене события';
   return 'Операция';
+}
+
+export function HistoryItem({ operation }: { operation: Operation }) {
+  return <li>
+    <strong>{label(operation)}</strong>{' '}
+    <span>{operation.amount.startsWith('-') ? operation.amount : `+${operation.amount}`} тугриков</span>{' '}
+    <time dateTime={operation.createdAt}>{new Date(operation.createdAt).toLocaleString('ru-RU')}</time>
+    {operation.question && <div>{operation.question}</div>}
+    {operation.outcome && <div>
+      {operation.kind === 'PAYOUT' && 'Победивший исход — '}
+      {operation.outcome === 'YES' ? 'ДА' : 'НЕТ'}
+      {operation.shares && ` · ${operation.shares} долей`}
+    </div>}
+  </li>;
 }
 
 export function OperationHistory() {
@@ -124,13 +140,7 @@ export function OperationHistory() {
 
   return <section aria-labelledby="history-title">
     <h2 id="history-title">История операций</h2>
-    {items.length > 0 && <ul>{items.map(operation => <li key={operation.id}>
-      <strong>{label(operation)}</strong>{' '}
-      <span>{operation.amount.startsWith('-') ? operation.amount : `+${operation.amount}`} тугриков</span>{' '}
-      <time dateTime={operation.createdAt}>{new Date(operation.createdAt).toLocaleString('ru-RU')}</time>
-      {operation.question && <div>{operation.question}</div>}
-      {operation.outcome && operation.shares && <div>{operation.outcome === 'YES' ? 'ДА' : 'НЕТ'} · {operation.shares} долей</div>}
-    </li>)}</ul>}
+    {items.length > 0 && <ul>{items.map(operation => <HistoryItem key={operation.id} operation={operation} />)}</ul>}
     {loading && <p role="status">Загрузка истории…</p>}
     {!loading && !error && loaded && items.length === 0 && <p>Операций пока нет.</p>}
     {error && <div role="alert"><p>{error}</p><button type="button" onClick={() => void load(loaded ? cursor : null)}>Повторить</button></div>}

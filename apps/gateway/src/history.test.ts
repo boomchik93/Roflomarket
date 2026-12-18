@@ -18,7 +18,7 @@ test('history is private and paginates without losing equal timestamps', { skip:
     await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
     await admin.end();
   });
-  for (const file of ['001_users_events.sql', '002_trades.sql', '003_history.sql']) {
+  for (const file of ['001_users_events.sql', '002_trades.sql', '003_event_lifecycle.sql', '003_history.sql']) {
     await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -79,5 +79,24 @@ test('history is private and paginates without losing equal timestamps', { skip:
   assert.equal(entry.question, 'Проверка события?');
   assert.equal(entry.outcome, 'YES');
   assert.equal(entry.shares, '225');
+  assert.equal((await post(`/events/${event.id}/close`, {}, 'close')).status, 200);
+  assert.equal((await post(`/events/${event.id}/resolve`, { outcome: 'YES' }, 'resolve')).status, 200);
+  const cancelled = await (await post('/events', {
+    question: 'Будет ли дождь?', resolutionCriteria: 'По прогнозу', closesAt: '2099-01-01T00:00:00Z',
+  }, 'another')).json();
+  assert.equal((await post(`/events/${cancelled.id}/buy`, {
+    outcome: 'NO', amount: '125', expectedShares: '225',
+  }, 'buy')).status, 200);
+  assert.equal((await post(`/events/${cancelled.id}/cancel`, {}, 'cancel')).status, 200);
+  const settled = await (await read(a.cookie)).json();
+  for (const expected of [
+    { kind: 'PAYOUT', eventId: event.id, question: 'Проверка события?', amount: '225', outcome: 'YES' },
+    { kind: 'REFUND', eventId: cancelled.id, question: 'Будет ли дождь?', amount: '125', outcome: null },
+  ]) {
+    const matches = settled.items.filter((item: { kind: string }) => item.kind === expected.kind);
+    assert.equal(matches.length, 1);
+    const { kind, eventId, question, amount, outcome, shares } = matches[0];
+    assert.deepEqual({ kind, eventId, question, amount, outcome, shares }, { ...expected, shares: null });
+  }
   assert.equal((await (await read(b.cookie)).json()).items.length, 1);
 });
