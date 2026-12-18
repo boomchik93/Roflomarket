@@ -2,15 +2,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { HttpError } from './http-error.js';
+import { trade, listPositions } from './trades.js';
 
 const scrypt = promisify(callbackScrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const lifetime = 2 * 24 * 60 * 60;
 type Data = Record<string, unknown>;
 
-class HttpError extends Error {
-  constructor(public status: number, public code: string, public field?: string) { super(code); }
-}
 function invalid(field?: string): never { throw new HttpError(400, 'INVALID_INPUT', field); }
 function validateCredentials(data: Data) {
   if (Object.keys(data).some(k => !['login', 'password'].includes(k))) invalid();
@@ -66,7 +65,9 @@ function send(res: ServerResponse, status: number, data?: unknown) {
   res.end(data === undefined ? undefined : JSON.stringify(data));
 }
 function error(res: ServerResponse, e: unknown) {
-  if (e instanceof HttpError) return send(res, e.status, { error: { code: e.code, ...(e.field ? { field: e.field } : {}), message: e.code } });
+  if (e instanceof HttpError) return send(res, e.status, {
+    error: { code: e.code, field: e.field, message: e.code }, quote: e.quote,
+  });
   console.error('Request failed', e instanceof Error ? e.message : 'unknown error');
   return send(res, 503, { error: { code: 'TEMPORARILY_UNAVAILABLE', message: 'Сервис временно недоступен' } });
 }
@@ -135,6 +136,18 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         const token = randomBytes(32).toString('hex');
         await pool.query("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '2 days')", [digest(token), user.id]);
         setCookie(res, token, lifetime); return send(res, 200, { user: { id: user.id, login: user.login, balance: user.balance } });
+      }
+      if (req.method === 'GET' && path === '/api/me/positions') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await listPositions(pool, user.id));
+      }
+      const market = /^\/api\/events\/([^/]+)\/(quote|buy|sell)$/.exec(path);
+      if (req.method === 'POST' && market) {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await trade(pool, user.id, market[1].toLowerCase(), market[2],
+          await readBody(req), req.headers['idempotency-key']));
       }
       if (req.method === 'POST' && path === '/api/events') {
         const user = await getUser(pool, req);
