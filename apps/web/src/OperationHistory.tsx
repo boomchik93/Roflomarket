@@ -36,14 +36,16 @@ export function HistoryItem({ operation }: { operation: Operation }) {
   </li>;
 }
 
-export function OperationHistory() {
+export function OperationHistory({ accountId, onSessionChanged }: {
+  accountId: string;
+  onSessionChanged: () => void;
+}) {
   const [items, setItems] = useState<Operation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const owner = useRef<string | null>(null);
 
   const load = useCallback(async (next: string | null) => {
     request.current?.abort();
@@ -57,7 +59,6 @@ export function OperationHistory() {
       const response = await fetch(`/api/me/history?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 401) {
-        owner.current = null;
         setItems([]);
         setCursor(null);
         setLoaded(false);
@@ -71,22 +72,14 @@ export function OperationHistory() {
       if (!sessionResponse.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
       const session: { user: { id: string } | null } = await sessionResponse.json();
       if (controller.signal.aborted) return;
-      if (!session.user || session.user.id !== page.ownerId) {
-        owner.current = null;
+      const sessionChanged = session.user?.id !== accountId;
+      if (sessionChanged || page.ownerId !== accountId) {
         setItems([]);
         setCursor(null);
         setLoaded(false);
+        if (sessionChanged) onSessionChanged();
         throw new Error('Аккаунт изменился. Загрузите историю заново.');
       }
-      if (next && owner.current !== page.ownerId) {
-        owner.current = null;
-        setItems([]);
-        setCursor(null);
-        setLoaded(false);
-        setError('Аккаунт изменился. Загрузите историю заново.');
-        return;
-      }
-      owner.current = page.ownerId;
       setItems(previous => next ? [...previous, ...page.items] : page.items);
       setCursor(page.nextCursor);
       setLoaded(true);
@@ -96,13 +89,12 @@ export function OperationHistory() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [accountId, onSessionChanged]);
 
   useEffect(() => {
     let authPending = false;
     function clear() {
       request.current?.abort();
-      owner.current = null;
       setItems([]);
       setCursor(null);
       setLoaded(false);

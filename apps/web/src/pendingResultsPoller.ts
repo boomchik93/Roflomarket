@@ -2,7 +2,12 @@ export type PendingEvent = { id: string; question: string; resultDeadline: strin
 export type PendingView = { kind: 'guest' } | { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; items: PendingEvent[] };
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function createPendingResultsPoller(onView: (view: PendingView) => void, fetcher: Fetcher = fetch) {
+export function createPendingResultsPoller({ accountId, onView, onSessionChanged, fetcher = fetch }: {
+  accountId: string;
+  onView: (view: PendingView) => void;
+  onSessionChanged?: () => void;
+  fetcher?: Fetcher;
+}) {
   let generation = 0;
   let active = true;
   let controller: AbortController | undefined;
@@ -29,7 +34,12 @@ export function createPendingResultsPoller(onView: (view: PendingView) => void, 
       if (!sessionResponse.ok) throw new Error('Session unavailable');
       const session: { user: { id: string } | null } = await sessionResponse.json();
       if (!isCurrent()) return;
-      if (!session.user || session.user.id !== result.userId) { onView({ kind: 'guest' }); return; }
+      const sessionChanged = session.user?.id !== accountId;
+      if (sessionChanged || result.userId !== accountId) {
+        onView({ kind: 'guest' });
+        if (sessionChanged) onSessionChanged?.();
+        return;
+      }
       onView({ kind: 'ready', items: result.items });
     } catch {
       if (isCurrent()) onView({ kind: 'error' });

@@ -24,8 +24,12 @@ afterEach(async () => {
   container.remove();
   vi.unstubAllGlobals();
 });
-async function render() {
-  await act(async () => { root.render(<OperationHistory />); });
+const onSessionChanged = () => {};
+
+async function render(accountId = 'one') {
+  await act(async () => {
+    root.render(<OperationHistory key={accountId} accountId={accountId} onSessionChanged={onSessionChanged} />);
+  });
 }
 async function click(label: string) {
   const button = [...container.querySelectorAll('button')].find(item => item.textContent === label);
@@ -79,7 +83,7 @@ test('clears the old account on an authentication event and ignores late respons
     if (historyRequests === 2) return old;
     return json({ ownerId: account, items: [operation(account, account === 'old' ? 'Старая история' : 'Новая история')], nextCursor: 'next' });
   }));
-  await render();
+  await render('old');
   expect(container.textContent).toContain('Старая история');
   await click('Показать ещё');
   account = 'new';
@@ -87,6 +91,7 @@ test('clears the old account on an authentication event and ignores late respons
     const finishAuthenticationChange = await beginAuthenticationChange();
     finishAuthenticationChange();
   });
+  await render('new');
   expect(container.textContent).not.toContain('Старая история');
   expect(container.textContent).toContain('Новая история');
   await act(async () => { resolveOld(json({ ownerId: 'old', items: [operation('late', 'Устаревший ответ')], nextCursor: null })); });
@@ -98,7 +103,7 @@ test('does not display a page belonging to another session', async () => {
   vi.stubGlobal('fetch', vi.fn(async (path: string) => path === '/api/auth/session'
     ? json({ user: { id: 'new' } })
     : json({ ownerId: 'old', items: [operation('old', 'Чужая история')], nextCursor: null })));
-  await render();
+  await render('new');
   expect(container.textContent).not.toContain('Чужая история');
   expect(container.textContent).toContain('Аккаунт изменился');
 });

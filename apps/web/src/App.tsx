@@ -31,7 +31,11 @@ function Home({ session }: { session: Session }) {
   );
 }
 
-function Account({ session, showPrivateData }: { session: Session; showPrivateData: boolean }) {
+function Account({ session, showPrivateData, onSessionChanged }: {
+  session: Session;
+  showPrivateData: boolean;
+  onSessionChanged: () => void;
+}) {
   const location = useLocation();
   if (session.status === "guest")
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
@@ -47,8 +51,8 @@ function Account({ session, showPrivateData }: { session: Session; showPrivateDa
         </p>
         {showPrivateData && (
           <>
-            <PendingResults />
-            <OperationHistory />
+            <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
+            <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
           </>
         )}
         <Link to="/">Вернуться к ленте</Link>
@@ -77,6 +81,9 @@ export function App() {
       }
     }
   }, []);
+  const reconcileSession = useCallback(() => {
+    if (!pendingAuth.current) void refreshSession();
+  }, [refreshSession]);
   useEffect(() => {
     const unsubscribe = subscribeToAuthenticationChanges(({ phase, source, pending }) => {
       pendingAuth.current = pending;
@@ -91,22 +98,19 @@ export function App() {
         void refreshSession();
       }
     });
-    const onFocus = () => {
-      if (!pendingAuth.current) void refreshSession();
-    };
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') onFocus();
+      if (document.visibilityState === 'visible') reconcileSession();
     };
-    window.addEventListener('focus', onFocus);
+    window.addEventListener('focus', reconcileSession);
     document.addEventListener('visibilitychange', onVisibilityChange);
     void refreshSession();
     return () => {
       sessionVersion.current++;
       unsubscribe();
-      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('focus', reconcileSession);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [refreshSession]);
+  }, [reconcileSession, refreshSession]);
   async function signOut() {
     if (logoutBusy) return;
     setLogoutBusy(true);
@@ -185,6 +189,7 @@ export function App() {
                 key={session.status === "signed-in" ? session.user.id : "guest"}
                 session={session}
                 showPrivateData={!logoutBusy}
+                onSessionChanged={reconcileSession}
               />
             }
           />

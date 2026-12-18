@@ -67,6 +67,53 @@ test("keeps the login draft during a session check on focus", async () => {
   expect(screen.getByLabelText("Пароль")).toHaveProperty("value", "test_password");
 });
 
+test("never displays the new session's history and notifications in the previous account", async () => {
+  const nextUser = { id: "two", login: "other_user", balance: "800" };
+  let releasePrivateData!: () => void;
+  let releaseSession!: () => void;
+  const privateData = new Promise<void>(resolve => { releasePrivateData = resolve; });
+  const session = new Promise<void>(resolve => { releaseSession = resolve; });
+  let accountChecks = 0;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === "/api/auth/session") {
+      if (options?.signal) return json({ user: nextUser });
+      if (++accountChecks === 1) return json({ user });
+      await session;
+      return json({ user: nextUser });
+    }
+    await privateData;
+    if (url.startsWith("/api/me/history")) {
+      return json({
+        ownerId: nextUser.id,
+        items: [{
+          id: "2", kind: "BUY", amount: "-5", createdAt: "2030-01-01T10:00:00Z",
+          eventId: "2", question: "Операция нового аккаунта", outcome: "YES", shares: "9",
+        }],
+        nextCursor: null,
+      });
+    }
+    if (url === "/api/me/pending-results") {
+      return json({ userId: nextUser.id, items: [{ ...event, question: "Уведомление нового аккаунта" }] });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  }));
+
+  open("/account");
+  await screen.findByText("Привет, test_user!");
+  expect(screen.getByText("1000")).toBeTruthy();
+
+  await act(async () => releasePrivateData());
+  expect(screen.queryByText("Операция нового аккаунта")).toBeNull();
+  expect(screen.queryByText("Уведомление нового аккаунта", { exact: false })).toBeNull();
+  expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
+
+  await act(async () => releaseSession());
+  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  expect(screen.getByText("800")).toBeTruthy();
+  expect(await screen.findByText("Операция нового аккаунта")).toBeTruthy();
+  expect(await screen.findByText("Уведомление нового аккаунта", { exact: false })).toBeTruthy();
+});
+
 test("checks the server again when a remote tab closes without sending end", async () => {
   const remote = remoteTab();
   let current: typeof user | null = user;
