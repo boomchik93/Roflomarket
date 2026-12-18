@@ -79,7 +79,7 @@ export function AuthPage({
     setMessage("");
     if (Object.keys(invalid).length) return;
     setBusy(true);
-    notifyAuthenticationChanged();
+    notifyAuthenticationChanged('start');
     try {
       finish(
         await (isRegister ? register : login)(loginValue.trim(), password),
@@ -121,7 +121,7 @@ export function AuthPage({
         );
       }
     } finally {
-      notifyAuthenticationChanged();
+      notifyAuthenticationChanged('end');
       setBusy(false);
     }
   }
@@ -130,7 +130,7 @@ export function AuthPage({
     if (busy) return;
     setBusy(true);
     setMessage("");
-    notifyAuthenticationChanged();
+    notifyAuthenticationChanged('start');
     try {
       finish(await login(loginValue.trim(), password));
     } catch (error) {
@@ -150,7 +150,7 @@ export function AuthPage({
           "Не удалось проверить вход. Результат регистрации пока неизвестен; попробуйте войти ещё раз.",
         );
     } finally {
-      notifyAuthenticationChanged();
+      notifyAuthenticationChanged('end');
       setBusy(false);
     }
   }

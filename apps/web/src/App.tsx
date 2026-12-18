@@ -73,7 +73,7 @@ export function App() {
     if (logoutBusy) return;
     setLogoutBusy(true);
     setLogoutError("");
-    notifyAuthenticationChanged();
+    notifyAuthenticationChanged('start');
     try {
       await logout();
       setSession({ status: "guest" });
@@ -82,7 +82,7 @@ export function App() {
         "Не удалось выйти. Проверьте соединение и попробуйте ещё раз.",
       );
     } finally {
-      notifyAuthenticationChanged();
+      notifyAuthenticationChanged('end');
       setLogoutBusy(false);
     }
   }

@@ -6,9 +6,6 @@ import { MemoryRouter } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { App } from "./App";
 import { PendingResultsView } from "./PendingResults";
-import { test, expect } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { App } from './App';
 import { HistoryItem } from './OperationHistory';
 
 test('history explains payouts and refunds without a trade', () => {
@@ -23,9 +20,8 @@ test('history explains payouts and refunds without a trade', () => {
   expect(refund).toContain(item.question);
   expect(refund).not.toContain('Победивший исход');
 });
-import { PendingResultsView } from './PendingResults';
-
-vi.mock("./OperationHistory", () => ({
+vi.mock("./OperationHistory", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./OperationHistory")>()),
   OperationHistory: () => <div>История операций</div>,
 }));
 vi.mock("./PendingResults", async (importOriginal) => ({
