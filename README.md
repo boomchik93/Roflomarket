@@ -23,7 +23,19 @@ docker compose up -d
 
 Запусти в двух терминалах `npm run dev:gateway` и `npm run dev:web`. Gateway доступен на http://localhost:3000/health, интерфейс Vite — на http://localhost:5173. Vite проксирует `/health` на gateway. Это только технический каркас, а не готовый продукт.
 
-PostgreSQL доступен для локальной разработки по адресу `postgres://roflo:roflo@localhost:5432/roflo`; учётные данные предназначены только для локального запуска. Не храните настоящие секреты в репозитории. Миграций и моделей пока нет.
+PostgreSQL доступен для локальной разработки по адресу `postgres://roflo:roflo@localhost:5432/roflo`; учётные данные предназначены только для локального запуска. Не храните настоящие секреты в репозитории.
+
+Перед запуском gateway задайте `DATABASE_URL` и примените схему S01. В PowerShell:
+
+```powershell
+$env:DATABASE_URL = 'postgres://roflo:roflo@localhost:5432/roflo'
+npm run migrate --workspace @roflomarket/gateway
+npm run dev:gateway
+```
+
+Для публичного запуска установите `NODE_ENV=production` и `APP_ORIGIN` в точный HTTPS-адрес интерфейса. Сервер выставляет Secure для cookie и проверяет Origin запросов. Прокси должен передавать исходный Origin. Полноценная публичная конфигурация согласуется с командой.
+
+Тест S01 использует `DATABASE_URL`, создаёт отдельную временную схему и удаляет её после проверки. Для тестов нужна отдельная база с правом создавать схемы. Без `DATABASE_URL` тест подключения и тест S01 пропускаются.
 
 ```bash
 npm run lint

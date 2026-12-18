@@ -14,9 +14,9 @@ CREATE TABLE IF NOT EXISTS account_entries (
   user_id uuid NOT NULL REFERENCES accounts(user_id),
   kind text NOT NULL,
   amount bigint NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, kind)
+  created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS account_initial_once ON account_entries(user_id) WHERE kind = 'initial';
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id),
@@ -38,9 +38,9 @@ CREATE TABLE IF NOT EXISTS event_entries (
   id uuid PRIMARY KEY,
   event_id uuid NOT NULL REFERENCES events(id),
   kind text NOT NULL,
-  amount bigint NOT NULL,
-  UNIQUE (event_id, kind)
+  amount bigint NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS event_initial_reserve_once ON event_entries(event_id) WHERE kind = 'initial_reserve';
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   user_id uuid NOT NULL REFERENCES users(id),
   operation text NOT NULL,
