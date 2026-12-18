@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import pg from 'pg';
 import { HttpError } from './http-error.js';
 import { trade, listPositions } from './trades.js';
+import { transition, type Settlement } from './lifecycle.js';
 
 const scrypt = promisify(callbackScrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -28,7 +29,7 @@ async function checkPassword(password: string, encoded: string) {
   const expected = Buffer.from(hex, 'hex');
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
-async function readBody(req: IncomingMessage): Promise<Data> {
+async function readBody(req: IncomingMessage, allowEmpty = false): Promise<Data> {
   const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of req) {
@@ -39,6 +40,7 @@ async function readBody(req: IncomingMessage): Promise<Data> {
   }
   try {
     const body = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
+    if (allowEmpty && !body.trim()) return {};
     const data: unknown = JSON.parse(body);
     if (!data || typeof data !== 'object' || Array.isArray(data)) return invalid();
     return data as Data;
@@ -95,7 +97,7 @@ function validateEvent(data: Data) {
   if (Number.isNaN(date.getTime())) invalid('closesAt');
   return { question: (data.question as string).trim(), resolutionCriteria: (data.resolutionCriteria as string).trim(), closesAt: date.toISOString() };
 }
-export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })) {
+export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }), settlement?: Settlement) {
   return createServer((req, res) => {
     void (async () => {
       const path = new URL(req.url ?? '/', 'http://localhost').pathname;
@@ -148,6 +150,14 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
         return send(res, 200, await trade(pool, user.id, market[1].toLowerCase(), market[2],
           await readBody(req), req.headers['idempotency-key']));
+      }
+      const lifecycle = /^\/api\/events\/([^/]+)\/(close|resolve|cancel)$/.exec(path);
+      if (req.method === 'POST' && lifecycle) {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const action = lifecycle[2] as 'close' | 'resolve' | 'cancel';
+        return send(res, 200, await transition(pool, user.id, lifecycle[1].toLowerCase(), action,
+          await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement));
       }
       if (req.method === 'POST' && path === '/api/events') {
         const user = await getUser(pool, req);
