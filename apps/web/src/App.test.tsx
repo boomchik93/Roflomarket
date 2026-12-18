@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -212,17 +212,83 @@ test("logout clears the authenticated view only after the server confirms it", a
   expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/logout");
 });
 
-test("logout failure preserves the current session and offers a retry", async () => {
+test("logout failure checks the session before preserving the account", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(json({ user }))
-    .mockRejectedValueOnce(new TypeError("offline"));
+    .mockRejectedValueOnce(new TypeError("offline"))
+    .mockResolvedValueOnce(json({ user }));
   vi.stubGlobal("fetch", fetchMock);
   const actor = userEvent.setup();
   open("/account");
   expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
   await actor.click(screen.getByRole("button", { name: "Выйти" }));
-  expect(await screen.findByText(/Не удалось выйти/)).toBeTruthy();
+  expect(await screen.findByText(/Не удалось подтвердить выход/)).toBeTruthy();
   expect(screen.getByText("Привет, polina_2026!")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Выйти" })).toBeTruthy();
+});
+
+test("a lost logout response shows the guest when the server ended the session", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(json({ user }))
+    .mockRejectedValueOnce(new TypeError("lost response"))
+    .mockResolvedValueOnce(json({ user: null })));
+  const actor = userEvent.setup();
+  open("/account");
+  await screen.findByText("Привет, polina_2026!");
+  await actor.click(screen.getByRole("button", { name: "Выйти" }));
+  expect(await screen.findByLabelText("Логин")).toBeTruthy();
+  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+});
+
+test("a failed session check after logout does not show stale account data", async () => {
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(json({ user }))
+    .mockRejectedValueOnce(new TypeError("lost response"))
+    .mockRejectedValueOnce(new TypeError("offline")));
+  const actor = userEvent.setup();
+  open("/account");
+  await screen.findByText("Привет, polina_2026!");
+  await actor.click(screen.getByRole("button", { name: "Выйти" }));
+  expect(await screen.findByText(/Не удалось проверить сессию/)).toBeTruthy();
+  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+});
+
+test("another tab changing account clears the old view and reloads the session", async () => {
+  const channels: FakeChannel[] = [];
+  class FakeChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor() { channels.push(this); }
+    close() { /* No resources in the test channel. */ }
+  }
+  vi.stubGlobal("BroadcastChannel", FakeChannel);
+  const other = { id: "user-2", login: "other_user", balance: "1500" };
+  let current = user;
+  vi.stubGlobal("fetch", vi.fn(async () => json({ user: current })));
+  open("/account");
+  await screen.findByText("Привет, polina_2026!");
+  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: "start" })));
+  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  current = other;
+  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: "end" })));
+  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  expect(screen.getByText("1500")).toBeTruthy();
+});
+
+test("an older session response cannot replace a newer account", async () => {
+  const other = { id: "user-2", login: "other_user", balance: "1500" };
+  let resolveOld!: (response: Response) => void;
+  const old = new Promise<Response>(resolve => { resolveOld = resolve; });
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(json({ user }))
+    .mockReturnValueOnce(old)
+    .mockResolvedValueOnce(json({ user: other }));
+  vi.stubGlobal("fetch", fetchMock);
+  open("/account");
+  await screen.findByText("Привет, polina_2026!");
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  await act(async () => { resolveOld(json({ user })); });
+  expect(screen.getByText("Привет, other_user!")).toBeTruthy();
 });

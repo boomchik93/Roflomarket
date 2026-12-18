@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthPage } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
-import { notifyAuthenticationChanged } from "./authEvents";
+import { notifyAuthenticationChanged, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import "./styles.css";
@@ -57,17 +57,50 @@ export function App() {
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const sessionVersion = useRef(0);
+  const pendingAuth = useRef(0);
+  const remoteChanged = useRef(false);
   const refreshSession = useCallback(async () => {
+    const version = ++sessionVersion.current;
     setSession({ status: "loading" });
     try {
       const user = await getSession();
-      setSession(user ? { status: "signed-in", user } : { status: "guest" });
+      if (version === sessionVersion.current)
+        setSession(user ? { status: "signed-in", user } : { status: "guest" });
     } catch {
-      setSession({ status: "unavailable" });
+      if (version === sessionVersion.current) setSession({ status: "unavailable" });
     }
   }, []);
   useEffect(() => {
+    const unsubscribe = subscribeToAuthenticationChanges((phase, source) => {
+      if (phase === 'start') {
+        pendingAuth.current++;
+        sessionVersion.current++;
+        if (source === 'remote') {
+          remoteChanged.current = true;
+          setSession({ status: 'loading' });
+        }
+      } else {
+        pendingAuth.current = Math.max(0, pendingAuth.current - 1);
+        if (pendingAuth.current === 0 && remoteChanged.current) {
+          remoteChanged.current = false;
+          void refreshSession();
+        }
+      }
+    });
+    const onFocus = () => { if (pendingAuth.current === 0) void refreshSession(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') onFocus();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     void refreshSession();
+    return () => {
+      sessionVersion.current++;
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [refreshSession]);
   async function signOut() {
     if (logoutBusy) return;
@@ -76,18 +109,22 @@ export function App() {
     notifyAuthenticationChanged('start');
     try {
       await logout();
+      sessionVersion.current++;
       setSession({ status: "guest" });
     } catch {
       setLogoutError(
-        "Не удалось выйти. Проверьте соединение и попробуйте ещё раз.",
+        "Не удалось подтвердить выход. Проверьте состояние сессии.",
       );
+      await refreshSession();
     } finally {
       notifyAuthenticationChanged('end');
       setLogoutBusy(false);
     }
   }
-  const authenticated = (user: User) =>
+  const authenticated = (user: User) => {
+    sessionVersion.current++;
     setSession({ status: "signed-in", user });
+  };
   return (
     <>
       <header className="site-header">
