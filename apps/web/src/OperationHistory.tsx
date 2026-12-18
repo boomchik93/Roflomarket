@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeToAuthenticationChanges } from './authEvents';
 
 type Operation = {
   id: string;
@@ -35,14 +36,16 @@ export function HistoryItem({ operation }: { operation: Operation }) {
   </li>;
 }
 
-export function OperationHistory() {
+export function OperationHistory({ accountId, onSessionChanged }: {
+  accountId: string;
+  onSessionChanged: () => void;
+}) {
   const [items, setItems] = useState<Operation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const owner = useRef<string | null>(null);
 
   const load = useCallback(async (next: string | null) => {
     request.current?.abort();
@@ -54,8 +57,8 @@ export function OperationHistory() {
       const params = new URLSearchParams({ limit: '20' });
       if (next) params.set('cursor', next);
       const response = await fetch(`/api/me/history?${params}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       if (response.status === 401) {
-        owner.current = null;
         setItems([]);
         setCursor(null);
         setLoaded(false);
@@ -64,15 +67,19 @@ export function OperationHistory() {
       if (!response.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
       const page: Page = await response.json();
       if (controller.signal.aborted) return;
-      if (next && owner.current !== page.ownerId) {
-        owner.current = null;
+      const sessionResponse = await fetch('/api/auth/session', { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!sessionResponse.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
+      const session: { user: { id: string } | null } = await sessionResponse.json();
+      if (controller.signal.aborted) return;
+      const sessionChanged = session.user?.id !== accountId;
+      if (sessionChanged || page.ownerId !== accountId) {
         setItems([]);
         setCursor(null);
         setLoaded(false);
-        setError('Аккаунт изменился. Загрузите историю заново.');
-        return;
+        if (sessionChanged) onSessionChanged();
+        throw new Error('Аккаунт изменился. Загрузите историю заново.');
       }
-      owner.current = page.ownerId;
       setItems(previous => next ? [...previous, ...page.items] : page.items);
       setCursor(page.nextCursor);
       setLoaded(true);
@@ -82,14 +89,42 @@ export function OperationHistory() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [accountId, onSessionChanged]);
 
   useEffect(() => {
-    void load(null);
-    return () => request.current?.abort();
+    let authPending = false;
+    function clear() {
+      request.current?.abort();
+      setItems([]);
+      setCursor(null);
+      setLoaded(false);
+      setError(null);
+      setLoading(true);
+    }
+    function refresh() {
+      clear();
+      if (!authPending) void load(null);
+    }
+    function visibilityChanged() {
+      if (document.visibilityState === 'visible') refresh();
+      else clear();
+    }
+    const unsubscribe = subscribeToAuthenticationChanges(({ pending }) => {
+      authPending = pending;
+      refresh();
+    });
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    refresh();
+    return () => {
+      request.current?.abort();
+      unsubscribe();
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
   }, [load]);
 
-  return <section aria-labelledby="history-title">
+  return <section className="operation-history" aria-labelledby="history-title">
     <h2 id="history-title">История операций</h2>
     {items.length > 0 && <ul>{items.map(operation => <HistoryItem key={operation.id} operation={operation} />)}</ul>}
     {loading && <p role="status">Загрузка истории…</p>}

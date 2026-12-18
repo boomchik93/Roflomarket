@@ -15,13 +15,21 @@ export function PendingResultsView({ view }: { view: PendingView }) {
   </section>;
 }
 
-export function PendingResults() {
+export function PendingResults({ accountId, onSessionChanged }: {
+  accountId: string;
+  onSessionChanged: () => void;
+}) {
   const [view, setView] = useState<PendingView>({ kind: 'loading' });
   useEffect(() => {
-    const poller = createPendingResultsPoller(setView);
-    const refresh = () => { void poller.refresh(); };
+    const poller = createPendingResultsPoller({ accountId, onView: setView, onSessionChanged });
+    let authPending = false;
+    const refresh = () => { if (!authPending) void poller.refresh(); };
     const refreshOnVisible = () => { if (document.visibilityState === 'visible') refresh(); else poller.invalidate(); };
-    const unsubscribe = subscribeToAuthenticationChanges(refresh);
+    const unsubscribe = subscribeToAuthenticationChanges(({ pending }) => {
+      authPending = pending;
+      if (pending) poller.invalidate();
+      else refresh();
+    });
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refreshOnVisible);
     refresh();
@@ -33,6 +41,6 @@ export function PendingResults() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refreshOnVisible);
     };
-  }, []);
+  }, [accountId, onSessionChanged]);
   return <PendingResultsView view={view} />;
 }

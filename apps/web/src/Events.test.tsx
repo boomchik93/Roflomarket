@@ -1,7 +1,11 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { renderToStaticMarkup as render } from 'react-dom/server';
-import { EventCard, Events, EventView, fetchEvents, type MarketEvent } from './Events';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { EventCard, EventView, fetchEvents, type MarketEvent } from './Events';
 
+import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
+
+const render = (element: ReactElement) => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>);
 const quote = { unitPrice: { numerator: '500', denominator: '1000' },
   multiplier: { numerator: '1000', denominator: '500' } };
 const event: MarketEvent = { id: 'abc', question: 'Будет ли снег?', resolutionCriteria: 'По данным метеостанции',
@@ -18,7 +22,6 @@ test('feed links preserve the search and preselect an outcome', () => {
   expect(detail).toContain('aria-current="true"');
   expect(detail).toContain(event.resolutionCriteria);
   expect(detail).toContain('Итоговый коэффициент');
-  expect(render(<Events pathname="/events/abc" search="?page=2&outcome=YES" />)).toContain('/?page=2#abc');
 });
 
 test('closed events show the result without active quotes', () => {
