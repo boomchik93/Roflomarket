@@ -370,3 +370,16 @@ button:disabled {
     padding: 26px 22px;
   }
 }
+
+@media (max-width: 420px) {
+  .site-header {
+    flex-wrap: wrap;
+  }
+  .site-header nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .site-header nav a {
+    max-width: calc(100% - 100px);
+  }
+}
