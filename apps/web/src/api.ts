@@ -1,0 +1,105 @@
+export type User = { id: string; login: string; balance: string };
+
+export class ApiError extends Error {
+  constructor(
+    public code: string,
+    public field?: string,
+    public uncertain = false,
+  ) {
+    super(code);
+  }
+}
+
+async function request(path: string, options?: RequestInit): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      credentials: "same-origin",
+      ...options,
+      headers: { "Content-Type": "application/json", ...options?.headers },
+    });
+  } catch {
+    throw new ApiError("NETWORK_ERROR", undefined, true);
+  }
+  if (response.status === 204) return undefined;
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new ApiError("INVALID_RESPONSE", undefined, true);
+  }
+  if (!response.ok) {
+    const error =
+      typeof data === "object" && data !== null && "error" in data
+        ? data.error
+        : null;
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      typeof error.code === "string"
+    ) {
+      throw new ApiError(
+        error.code,
+        "field" in error && typeof error.field === "string"
+          ? error.field
+          : undefined,
+        response.status >= 500,
+      );
+    }
+    throw new ApiError("REQUEST_FAILED", undefined, response.status >= 500);
+  }
+  return data;
+}
+
+function sessionUser(data: unknown): User | null {
+  if (typeof data !== "object" || data === null || !("user" in data))
+    throw new ApiError("INVALID_RESPONSE", undefined, true);
+  const user = data.user;
+  if (user === null) return null;
+  if (
+    typeof user !== "object" ||
+    user === null ||
+    !("id" in user) ||
+    typeof user.id !== "string" ||
+    !("login" in user) ||
+    typeof user.login !== "string" ||
+    !("balance" in user) ||
+    typeof user.balance !== "string"
+  )
+    throw new ApiError("INVALID_RESPONSE", undefined, true);
+  return { id: user.id, login: user.login, balance: user.balance };
+}
+
+export async function getSession(): Promise<User | null> {
+  return sessionUser(await request("/auth/session"));
+}
+async function authenticate(
+  path: string,
+  loginValue: string,
+  password: string,
+): Promise<User> {
+  const user = sessionUser(
+    await request(path, {
+      method: "POST",
+      body: JSON.stringify({ login: loginValue, password }),
+    }),
+  );
+  if (!user) throw new ApiError("INVALID_RESPONSE", undefined, true);
+  return user;
+}
+export async function login(
+  loginValue: string,
+  password: string,
+): Promise<User> {
+  return authenticate("/auth/login", loginValue, password);
+}
+export async function register(
+  loginValue: string,
+  password: string,
+): Promise<User> {
+  return authenticate("/auth/register", loginValue, password);
+}
+export async function logout(): Promise<void> {
+  await request("/auth/logout", { method: "POST" });
+}
