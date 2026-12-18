@@ -84,7 +84,7 @@ test('clears the old account on an authentication event and ignores late respons
   await click('Показать ещё');
   account = 'new';
   await act(async () => {
-    const finishAuthenticationChange = beginAuthenticationChange();
+    const finishAuthenticationChange = await beginAuthenticationChange();
     finishAuthenticationChange();
   });
   expect(container.textContent).not.toContain('Старая история');
@@ -114,7 +114,7 @@ test('clears history after logout', async () => {
   expect(container.textContent).toContain('Моя история');
   loggedIn = false;
   await act(async () => {
-    const finishAuthenticationChange = beginAuthenticationChange();
+    const finishAuthenticationChange = await beginAuthenticationChange();
     finishAuthenticationChange();
   });
   expect(container.textContent).not.toContain('Моя история');
@@ -135,7 +135,7 @@ test('keeps history cleared until logout finishes even when the window regains f
   const requestsBeforeLogout = fetchMock.mock.calls.length;
   let finishAuthenticationChange!: () => void;
   await act(async () => {
-    finishAuthenticationChange = beginAuthenticationChange();
+    finishAuthenticationChange = await beginAuthenticationChange();
     window.dispatchEvent(new Event('focus'));
   });
   expect(container.textContent).not.toContain('Моя история');
@@ -156,8 +156,8 @@ test('waits for all overlapping authentication requests before refreshing', asyn
   const requestsBeforeAuth = fetchMock.mock.calls.length;
   let finishAuthenticationChange!: () => void;
   await act(async () => {
-    const finishFirst = beginAuthenticationChange();
-    finishAuthenticationChange = beginAuthenticationChange();
+    const finishFirst = await beginAuthenticationChange();
+    finishAuthenticationChange = await beginAuthenticationChange();
     finishFirst();
   });
   expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeAuth);

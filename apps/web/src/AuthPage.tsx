@@ -79,7 +79,7 @@ export function AuthPage({
     setMessage("");
     if (Object.keys(invalid).length) return;
     setBusy(true);
-    const finishAuthenticationChange = beginAuthenticationChange();
+    const finishAuthenticationChange = await beginAuthenticationChange();
     try {
       finish(
         await (isRegister ? register : login)(loginValue.trim(), password),
@@ -134,7 +134,7 @@ export function AuthPage({
     if (busy) return;
     setBusy(true);
     setMessage("");
-    const finishAuthenticationChange = beginAuthenticationChange();
+    const finishAuthenticationChange = await beginAuthenticationChange();
     try {
       finish(await login(loginValue.trim(), password));
     } catch (error) {

@@ -111,7 +111,7 @@ export function App() {
     if (logoutBusy) return;
     setLogoutBusy(true);
     setLogoutError("");
-    const finishAuthenticationChange = beginAuthenticationChange();
+    const finishAuthenticationChange = await beginAuthenticationChange();
     try {
       await logout();
       sessionVersion.current++;

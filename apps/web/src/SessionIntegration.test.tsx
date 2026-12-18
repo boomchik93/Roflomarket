@@ -85,6 +85,73 @@ test("checks the server again when a remote tab closes without sending end", asy
   expect(screen.getByLabelText("Логин")).toBeTruthy();
 });
 
+test("keeps the previous account hidden past the timeout while another tab is signing out", async () => {
+  const remote = remoteTab();
+  let current: typeof user | null = user;
+  const fetchMock = mockSession(() => current);
+  const query = vi.fn(async () => ({ held: [{ name: "roflomarket-auth:auth-1" }] }));
+  vi.stubGlobal("navigator", { locks: { query } });
+  open("/account");
+  await screen.findByText("Операций пока нет.");
+  vi.useFakeTimers();
+
+  await remote("start");
+  fetchMock.mockClear();
+  await act(async () => vi.advanceTimersByTimeAsync(2 * remoteAuthenticationTimeout));
+  expect(query).toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
+  expect(screen.queryByText("Привет, test_user!")).toBeNull();
+  expect(screen.queryByText("История операций")).toBeNull();
+
+  current = null;
+  await remote("end");
+  expect(screen.getByLabelText("Логин")).toBeTruthy();
+});
+
+test("reconciles the session when the other tab's lock disappears without an end event", async () => {
+  const remote = remoteTab();
+  let current: typeof user | null = user;
+  let lockHeld = true;
+  vi.stubGlobal("navigator", {
+    locks: { query: async () => ({ held: lockHeld ? [{ name: "roflomarket-auth:auth-1" }] : [] }) },
+  });
+  mockSession(() => current);
+  open("/account");
+  await screen.findByText("Привет, test_user!");
+  vi.useFakeTimers();
+
+  await remote("start");
+  await act(async () => vi.advanceTimersByTimeAsync(remoteAuthenticationTimeout));
+  expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
+
+  current = null;
+  lockHeld = false;
+  await act(async () => vi.advanceTimersByTimeAsync(remoteAuthenticationTimeout));
+  expect(screen.getByLabelText("Логин")).toBeTruthy();
+});
+
+test("extends the wait while a browser without Web Locks still reports the remote request", async () => {
+  const remote = remoteTab();
+  vi.stubGlobal("navigator", {});
+  let current: typeof user | null = user;
+  mockSession(() => current);
+  open("/account");
+  await screen.findByText("Привет, test_user!");
+  vi.useFakeTimers();
+
+  await remote("start");
+  await act(async () => vi.advanceTimersByTimeAsync(remoteAuthenticationTimeout / 2));
+  await remote("start");
+  await act(async () => vi.advanceTimersByTimeAsync(remoteAuthenticationTimeout / 2));
+  expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
+  expect(screen.queryByText("История операций")).toBeNull();
+
+  current = null;
+  await remote("end");
+  expect(screen.getByLabelText("Логин")).toBeTruthy();
+});
+
 test("a new tab reconciles its session on end even if it missed start", async () => {
   const remote = remoteTab();
   let current: typeof user | null = user;

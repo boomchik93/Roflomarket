@@ -9,35 +9,73 @@ const channelName = 'roflomarket-auth';
 const senderId = crypto.randomUUID();
 let sender: BroadcastChannel | null = null;
 
-export function beginAuthenticationChange() {
-  const id = crypto.randomUUID();
+function lockName(id: string) {
+  return `${channelName}:${id}`;
+}
 
-  function notify(phase: AuthenticationPhase) {
+function broadcast(message: AuthenticationMessage) {
+  if ('BroadcastChannel' in window) {
+    sender ??= new BroadcastChannel(channelName);
+    sender.postMessage(message);
+  }
+}
+
+export async function beginAuthenticationChange() {
+  const id = crypto.randomUUID();
+  const locks = navigator.locks;
+  const releaseLock = locks && await new Promise<(() => void) | undefined>(resolve => {
+    void locks.request(lockName(id), () => new Promise<void>(release => resolve(release)))
+      .catch(() => resolve(undefined));
+  });
+  const start: AuthenticationMessage = { id, phase: 'start', senderId };
+
+  function notify(message: AuthenticationMessage) {
     // The message contains no account or session data.
-    const message = { id, phase, senderId };
     window.dispatchEvent(new CustomEvent(authChangedEvent, { detail: message }));
-    if ('BroadcastChannel' in window) {
-      sender ??= new BroadcastChannel(channelName);
-      sender.postMessage(message);
-    }
+    broadcast(message);
   }
 
-  notify('start');
-  return () => notify('end');
+  notify(start);
+  const heartbeat = releaseLock ? undefined : window.setInterval(
+    () => broadcast(start),
+    remoteAuthenticationTimeout / 3,
+  );
+
+  return () => {
+    window.clearInterval(heartbeat);
+    try {
+      notify({ ...start, phase: 'end' });
+    } finally {
+      releaseLock?.();
+    }
+  };
 }
 
 export function subscribeToAuthenticationChanges(listener: (change: AuthenticationChange) => void) {
   const active = new Map<string, number | undefined>();
 
+  function scheduleRecovery(message: AuthenticationMessage) {
+    window.clearTimeout(active.get(message.id));
+    const timeout = window.setTimeout(async () => {
+      // The browser holds the lock while the source tab is still changing its session.
+      const snapshot = await navigator.locks?.query().catch(() => undefined);
+      if (active.get(message.id) !== timeout) return;
+      if (snapshot?.held?.some(lock => lock.name === lockName(message.id))) {
+        scheduleRecovery(message);
+      } else {
+        update({ ...message, phase: 'end' }, 'remote');
+      }
+    }, remoteAuthenticationTimeout);
+    active.set(message.id, timeout);
+  }
+
   function update(message: AuthenticationMessage, source: AuthenticationSource) {
     const { id, phase } = message;
     if (phase === 'start') {
-      if (active.has(id)) return;
-      // A closed tab cannot broadcast the end of its request.
-      const timeout = source === 'remote'
-        ? window.setTimeout(() => update({ ...message, phase: 'end' }, source), remoteAuthenticationTimeout)
-        : undefined;
-      active.set(id, timeout);
+      const wasPending = active.has(id);
+      if (source === 'remote') scheduleRecovery(message);
+      else active.set(id, undefined);
+      if (wasPending) return;
     } else {
       window.clearTimeout(active.get(id));
       active.delete(id);
@@ -60,5 +98,6 @@ export function subscribeToAuthenticationChanges(listener: (change: Authenticati
     window.removeEventListener(authChangedEvent, onEvent);
     channel?.close();
     for (const timeout of active.values()) window.clearTimeout(timeout);
+    active.clear();
   };
 }
