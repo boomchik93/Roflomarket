@@ -73,7 +73,7 @@ export function OperationHistory() {
     return () => request.current?.abort();
   }, [load]);
 
-  return <section aria-labelledby="history-title">
+  return <section className="operation-history" aria-labelledby="history-title">
     <h2 id="history-title">История операций</h2>
     {items.length > 0 && <ul>{items.map(operation => <li key={operation.id}>
       <strong>{label(operation)}</strong>{' '}

@@ -128,6 +128,25 @@ button:disabled {
   font-size: 16px;
   font-weight: 500;
 }
+.operation-history {
+  margin: 32px 0 24px;
+}
+.operation-history ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.operation-history li {
+  display: grid;
+  gap: 5px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.operation-history time {
+  color: #715760;
+  font-size: 14px;
+}
 .auth-layout {
   min-height: calc(100vh - 72px);
   display: grid;
