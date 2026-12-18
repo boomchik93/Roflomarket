@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { OperationHistory } from './OperationHistory';
-import { notifyAuthenticationChanged } from './authEvents';
+import { beginAuthenticationChange } from './authEvents';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const operation = (id: string, question: string) => ({
@@ -83,7 +83,10 @@ test('clears the old account on an authentication event and ignores late respons
   expect(container.textContent).toContain('Старая история');
   await click('Показать ещё');
   account = 'new';
-  await act(async () => { notifyAuthenticationChanged('start'); notifyAuthenticationChanged('end'); });
+  await act(async () => {
+    const finishAuthenticationChange = beginAuthenticationChange();
+    finishAuthenticationChange();
+  });
   expect(container.textContent).not.toContain('Старая история');
   expect(container.textContent).toContain('Новая история');
   await act(async () => { resolveOld(json({ ownerId: 'old', items: [operation('late', 'Устаревший ответ')], nextCursor: null })); });
@@ -110,7 +113,10 @@ test('clears history after logout', async () => {
   await render();
   expect(container.textContent).toContain('Моя история');
   loggedIn = false;
-  await act(async () => { notifyAuthenticationChanged('start'); notifyAuthenticationChanged('end'); });
+  await act(async () => {
+    const finishAuthenticationChange = beginAuthenticationChange();
+    finishAuthenticationChange();
+  });
   expect(container.textContent).not.toContain('Моя история');
   expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
 });
@@ -127,14 +133,15 @@ test('keeps history cleared until logout finishes even when the window regains f
   await render();
   expect(container.textContent).toContain('Моя история');
   const requestsBeforeLogout = fetchMock.mock.calls.length;
+  let finishAuthenticationChange!: () => void;
   await act(async () => {
-    notifyAuthenticationChanged('start');
+    finishAuthenticationChange = beginAuthenticationChange();
     window.dispatchEvent(new Event('focus'));
   });
   expect(container.textContent).not.toContain('Моя история');
   expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLogout);
   loggedIn = false;
-  await act(async () => { notifyAuthenticationChanged('end'); });
+  await act(async () => finishAuthenticationChange());
   expect(container.textContent).not.toContain('Моя история');
   expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
 });
@@ -147,14 +154,15 @@ test('waits for all overlapping authentication requests before refreshing', asyn
   vi.stubGlobal('fetch', fetchMock);
   await render();
   const requestsBeforeAuth = fetchMock.mock.calls.length;
+  let finishAuthenticationChange!: () => void;
   await act(async () => {
-    notifyAuthenticationChanged('start');
-    notifyAuthenticationChanged('start');
-    notifyAuthenticationChanged('end');
+    const finishFirst = beginAuthenticationChange();
+    finishAuthenticationChange = beginAuthenticationChange();
+    finishFirst();
   });
   expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeAuth);
   expect(container.textContent).not.toContain('Моя история');
-  await act(async () => { notifyAuthenticationChanged('end'); });
+  await act(async () => finishAuthenticationChange());
   expect(container.textContent).toContain('Моя история');
 });
 
@@ -175,10 +183,10 @@ test('waits for authentication in another tab to finish', async () => {
   vi.stubGlobal('fetch', fetchMock);
   await render();
   const requestsBeforeLogout = fetchMock.mock.calls.length;
-  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: 'start' })); });
+  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: { id: 'auth-1', phase: 'start', senderId: 'other-tab' } })); });
   expect(container.textContent).not.toContain('Моя история');
   expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLogout);
   loggedIn = false;
-  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: 'end' })); });
+  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: { id: 'auth-1', phase: 'end', senderId: 'other-tab' } })); });
   expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
 });

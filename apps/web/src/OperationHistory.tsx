@@ -99,7 +99,7 @@ export function OperationHistory() {
   }, []);
 
   useEffect(() => {
-    let authRequests = 0;
+    let authPending = false;
     function clear() {
       request.current?.abort();
       owner.current = null;
@@ -111,22 +111,16 @@ export function OperationHistory() {
     }
     function refresh() {
       clear();
-      if (authRequests === 0) void load(null);
-    }
-    function authenticationChanged(phase: 'start' | 'end') {
-      if (phase === 'start') {
-        authRequests++;
-        clear();
-      } else {
-        authRequests = Math.max(0, authRequests - 1);
-        if (authRequests === 0) refresh();
-      }
+      if (!authPending) void load(null);
     }
     function visibilityChanged() {
       if (document.visibilityState === 'visible') refresh();
       else clear();
     }
-    const unsubscribe = subscribeToAuthenticationChanges(authenticationChanged);
+    const unsubscribe = subscribeToAuthenticationChanges(({ pending }) => {
+      authPending = pending;
+      refresh();
+    });
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', visibilityChanged);
     refresh();

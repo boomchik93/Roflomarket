@@ -19,9 +19,14 @@ export function PendingResults() {
   const [view, setView] = useState<PendingView>({ kind: 'loading' });
   useEffect(() => {
     const poller = createPendingResultsPoller(setView);
-    const refresh = () => { void poller.refresh(); };
+    let authPending = false;
+    const refresh = () => { if (!authPending) void poller.refresh(); };
     const refreshOnVisible = () => { if (document.visibilityState === 'visible') refresh(); else poller.invalidate(); };
-    const unsubscribe = subscribeToAuthenticationChanges(refresh);
+    const unsubscribe = subscribeToAuthenticationChanges(({ pending }) => {
+      authPending = pending;
+      if (pending) poller.invalidate();
+      else refresh();
+    });
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refreshOnVisible);
     refresh();

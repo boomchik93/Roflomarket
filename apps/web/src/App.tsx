@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthPage } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
-import { notifyAuthenticationChanged, subscribeToAuthenticationChanges } from "./authEvents";
+import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import "./styles.css";
@@ -31,7 +31,7 @@ function Home({ session }: { session: Session }) {
   );
 }
 
-function Account({ session }: { session: Session }) {
+function Account({ session, showPrivateData }: { session: Session; showPrivateData: boolean }) {
   const location = useLocation();
   if (session.status === "guest")
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
@@ -45,8 +45,12 @@ function Account({ session }: { session: Session }) {
         <p className="balance">
           {session.user.balance} <span>тугриков</span>
         </p>
-        <PendingResults />
-        <OperationHistory />
+        {showPrivateData && (
+          <>
+            <PendingResults />
+            <OperationHistory />
+          </>
+        )}
         <Link to="/">Вернуться к ленте</Link>
       </section>
     </main>
@@ -58,39 +62,38 @@ export function App() {
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const sessionVersion = useRef(0);
-  const pendingAuth = useRef(0);
+  const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
-  const refreshSession = useCallback(async (preserveGuestForm = false) => {
+  const refreshSession = useCallback(async () => {
     const version = ++sessionVersion.current;
-    setSession((current) => preserveGuestForm && current.status === "guest" ? current : { status: "loading" });
+    setSession(current => current.status === "guest" ? current : { status: "loading" });
     try {
       const user = await getSession();
       if (version === sessionVersion.current)
         setSession(user ? { status: "signed-in", user } : { status: "guest" });
     } catch {
       if (version === sessionVersion.current) {
-        setSession((current) => preserveGuestForm && current.status === "guest" ? current : { status: "unavailable" });
+        setSession(current => current.status === "loading" ? { status: "unavailable" } : current);
       }
     }
   }, []);
   useEffect(() => {
-    const unsubscribe = subscribeToAuthenticationChanges((phase, source) => {
-      if (phase === 'start') {
-        pendingAuth.current++;
+    const unsubscribe = subscribeToAuthenticationChanges(({ phase, source, pending }) => {
+      pendingAuth.current = pending;
+      if (source === "remote") remoteChanged.current = true;
+      if (phase === "start") {
         sessionVersion.current++;
-        if (source === 'remote') {
-          remoteChanged.current = true;
-          setSession({ status: 'loading' });
+        if (source === "remote") {
+          setSession(current => current.status === "signed-in" ? { status: "loading" } : current);
         }
-      } else {
-        pendingAuth.current = Math.max(0, pendingAuth.current - 1);
-        if (pendingAuth.current === 0 && remoteChanged.current) {
-          remoteChanged.current = false;
-          void refreshSession();
-        }
+      } else if (!pending && remoteChanged.current) {
+        remoteChanged.current = false;
+        void refreshSession();
       }
     });
-    const onFocus = () => { if (pendingAuth.current === 0) void refreshSession(true); };
+    const onFocus = () => {
+      if (!pendingAuth.current) void refreshSession();
+    };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') onFocus();
     };
@@ -108,7 +111,7 @@ export function App() {
     if (logoutBusy) return;
     setLogoutBusy(true);
     setLogoutError("");
-    notifyAuthenticationChanged('start');
+    const finishAuthenticationChange = beginAuthenticationChange();
     try {
       await logout();
       sessionVersion.current++;
@@ -117,15 +120,15 @@ export function App() {
       setLogoutError(
         "Не удалось подтвердить выход. Проверьте состояние сессии.",
       );
-      await refreshSession();
+      if (!remoteChanged.current) await refreshSession();
     } finally {
-      notifyAuthenticationChanged('end');
+      finishAuthenticationChange();
       setLogoutBusy(false);
     }
   }
   const authenticated = (user: User) => {
     sessionVersion.current++;
-    setSession({ status: "signed-in", user });
+    setSession(remoteChanged.current ? { status: "loading" } : { status: "signed-in", user });
   };
   return (
     <>
@@ -175,7 +178,16 @@ export function App() {
       ) : (
         <Routes>
           <Route path="/" element={<Home session={session} />} />
-          <Route path="/account" element={<Account session={session} />} />
+          <Route
+            path="/account"
+            element={
+              <Account
+                key={session.status === "signed-in" ? session.user.id : "guest"}
+                session={session}
+                showPrivateData={!logoutBusy}
+              />
+            }
+          />
           <Route
             path="/login"
             element={

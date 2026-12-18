@@ -301,10 +301,10 @@ test("another tab changing account clears the old view and reloads the session",
   vi.stubGlobal("fetch", vi.fn(async () => json({ user: current })));
   open("/account");
   await screen.findByText("Привет, polina_2026!");
-  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: "start" })));
+  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: { id: "auth-1", phase: "start", senderId: "other-tab" } })));
   expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
   current = other;
-  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: "end" })));
+  await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: { id: "auth-1", phase: "end", senderId: "other-tab" } })));
   expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
   expect(screen.getByText("1500")).toBeTruthy();
 });
