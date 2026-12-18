@@ -5,6 +5,7 @@ import pg from 'pg';
 import { HttpError } from './http-error.js';
 import { trade, listPositions } from './trades.js';
 import { listPendingResults, transition, type Settlement } from './lifecycle.js';
+import { listHistory } from './history.js';
 
 const scrypt = promisify(callbackScrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -100,7 +101,8 @@ function validateEvent(data: Data) {
 export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }), settlement?: Settlement) {
   return createServer((req, res) => {
     void (async () => {
-      const path = new URL(req.url ?? '/', 'http://localhost').pathname;
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      const path = url.pathname;
       if (req.method === 'GET' && path === '/health') return send(res, 200, { status: 'ok' });
       if (req.method === 'POST' && !originAllowed(req)) throw new HttpError(403, 'ORIGIN_FORBIDDEN');
       if (req.method === 'GET' && path === '/api/auth/session') return send(res, 200, { user: await getUser(pool, req) });
@@ -148,6 +150,12 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
         return send(res, 200, await listPendingResults(pool, user.id));
+      }
+
+      if (req.method === 'GET' && path === '/api/me/history') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        return send(res, 200, await listHistory(pool, user.id, url.searchParams));
       }
       const market = /^\/api\/events\/([^/]+)\/(quote|buy|sell)$/.exec(path);
       if (req.method === 'POST' && market) {
