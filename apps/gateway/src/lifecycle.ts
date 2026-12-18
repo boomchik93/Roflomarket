@@ -10,6 +10,10 @@ const unavailable: Settlement = async () => { throw new HttpError(503, 'SETTLEME
 const idPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 const hours72 = 72 * 60 * 60 * 1000;
 
+export function deadlineExpired(closedAt: Date, now: Date) {
+  return now.getTime() > closedAt.getTime() + hours72;
+}
+
 function publicEvent(row: pg.QueryResultRow) {
   const closedAt = row.closed_at ? new Date(row.closed_at) : null;
   return {
@@ -57,7 +61,7 @@ export async function transition(pool: pg.Pool, userId: string, eventId: string,
       if (event.status !== 'OPEN') throw new HttpError(409, 'INVALID_STATE');
       event = (await client.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=$2 WHERE id=$1 RETURNING *", [eventId, now])).rows[0];
     } else if (action === 'resolve') {
-      if (event.status !== 'AWAITING_OUTCOME' || now.getTime() > new Date(event.closed_at).getTime() + hours72) throw new HttpError(409, 'INVALID_STATE');
+      if (event.status !== 'AWAITING_OUTCOME' || deadlineExpired(new Date(event.closed_at), now)) throw new HttpError(409, 'INVALID_STATE');
       await settlement(client, eventId, { kind: 'resolve', outcome: data.outcome as Outcome });
       event = (await client.query("UPDATE events SET status='RESOLVED',outcome=$2 WHERE id=$1 RETURNING *", [eventId, data.outcome])).rows[0];
     } else {
@@ -80,8 +84,11 @@ export async function processDueEvents(pool: pg.Pool, settlement: Settlement = u
   const candidates = await pool.query(`
     SELECT id FROM events
     WHERE (status='OPEN' AND closes_at <= clock_timestamp())
-       OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp())
-    ORDER BY closes_at LIMIT 100`);
+       OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()
+           AND (cancellation_retry_at IS NULL OR cancellation_retry_at <= clock_timestamp()))
+    ORDER BY CASE WHEN status='OPEN' THEN closes_at
+                  ELSE COALESCE(cancellation_retry_at, closed_at + interval '72 hours') END, id
+    LIMIT 100`);
   const errors: string[] = [];
   for (const { id } of candidates.rows) {
     const client = await pool.connect();
@@ -91,11 +98,11 @@ export async function processDueEvents(pool: pg.Pool, settlement: Settlement = u
       const now = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now as Date;
       event = await effectiveClose(client, event, now);
       await client.query('COMMIT');
-      if (event.status === 'AWAITING_OUTCOME' && now.getTime() > new Date(event.closed_at).getTime() + hours72) {
+      if (event.status === 'AWAITING_OUTCOME' && deadlineExpired(new Date(event.closed_at), now)) {
         await client.query('BEGIN');
         event = await lockEvent(client, id);
         const later = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now as Date;
-        if (event.status === 'AWAITING_OUTCOME' && later.getTime() > new Date(event.closed_at).getTime() + hours72) {
+        if (event.status === 'AWAITING_OUTCOME' && deadlineExpired(new Date(event.closed_at), later)) {
           await settlement(client, id, { kind: 'cancel', automatic: true });
           await client.query("UPDATE events SET status='CANCELLED',outcome=NULL WHERE id=$1", [id]);
         }
@@ -104,6 +111,9 @@ export async function processDueEvents(pool: pg.Pool, settlement: Settlement = u
     } catch (error) {
       await client.query('ROLLBACK');
       errors.push(error instanceof Error ? error.message : 'unknown error');
+      // Move failed overdue cancellations behind waiting events; retain state and funds.
+      await client.query(`UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute'
+        WHERE id=$1 AND status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()`, [id]);
     } finally { client.release(); }
   }
   return { processed: candidates.rowCount ?? 0, errors };

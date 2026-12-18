@@ -3,9 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { processDueEvents, transition, type Settlement } from './lifecycle.js';
+import { deadlineExpired, processDueEvents, transition, type Settlement } from './lifecycle.js';
 import { HttpError } from './http-error.js';
 import { trade } from './trades.js';
+
+test('result deadline includes exactly 72 hours', () => {
+  const start = new Date('2030-01-01T00:00:00.000Z').getTime();
+  assert.equal(deadlineExpired(new Date(start), new Date(start + 72 * 3600000 - 1)), false);
+  assert.equal(deadlineExpired(new Date(start), new Date(start + 72 * 3600000)), false);
+  assert.equal(deadlineExpired(new Date(start), new Date(start + 72 * 3600000 + 1)), true);
+});
 
 test('S02 lifecycle, locking and transactional settlement adapter', { skip: !process.env.DATABASE_URL }, async t => {
   const connectionString = process.env.DATABASE_URL;
@@ -70,6 +77,28 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     assert.equal((await transition(pool, author, id, 'resolve', { outcome: 'YES' }, 'ok', mock)).outcome, 'YES');
     await assert.rejects(transition(pool, author, id, 'cancel', {}, 'cancel', mock), (e: unknown) => e instanceof HttpError && e.code === 'INVALID_STATE');
   });
+  await t.test('concurrent confirmations and cancellation settle at most once', async () => {
+    const id = await event('1 day');
+    await transition(pool, author, id, 'close', {}, 'close');
+    const results = await Promise.allSettled([
+      transition(pool, author, id, 'resolve', { outcome: 'YES' }, 'yes', mock),
+      transition(pool, author, id, 'resolve', { outcome: 'NO' }, 'no', mock),
+      transition(pool, author, id, 'cancel', {}, 'cancel', mock),
+    ]);
+    assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+    for (const result of results) if (result.status === 'rejected') assert.equal(result.reason.code, 'INVALID_STATE');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_settlements WHERE event_id=$1', [id])).rows[0].n, 1);
+    assert.ok(['RESOLVED', 'CANCELLED'].includes((await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0].status));
+  });
+  await t.test('outcome is accepted before deadline and rejected after deadline', async () => {
+    const before = await event('-1 day'), after = await event('-4 days');
+    await pool.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=clock_timestamp()-interval '71 hours 59 minutes' WHERE id=$1", [before]);
+    await pool.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=clock_timestamp()-interval '72 hours 1 minute' WHERE id=$1", [after]);
+    assert.equal((await transition(pool, author, before, 'resolve', { outcome: 'NO' }, 'before', mock)).status, 'RESOLVED');
+    await assert.rejects(transition(pool, author, after, 'resolve', { outcome: 'NO' }, 'after', mock), (e: unknown) => e instanceof HttpError && e.code === 'INVALID_STATE');
+    await pool.query('DELETE FROM event_banks WHERE event_id=$1', [after]);
+    await pool.query('DELETE FROM events WHERE id=$1', [after]);
+  });
   await t.test('delayed worker preserves scheduled close and retries failed cancellation', async () => {
     const id = await event('-73 hours');
     const attempt = await processDueEvents(pool);
@@ -77,10 +106,28 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     let row = (await pool.query('SELECT status,closed_at,closes_at FROM events WHERE id=$1', [id])).rows[0];
     assert.equal(row.status, 'AWAITING_OUTCOME');
     assert.equal(row.closed_at.toISOString(), row.closes_at.toISOString());
+    await pool.query("UPDATE events SET cancellation_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [id]);
     await processDueEvents(pool, mock);
     row = (await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0];
     assert.equal(row.status, 'CANCELLED');
     await processDueEvents(pool, mock);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_settlements WHERE event_id=$1', [id])).rows[0].n, 1);
+  });
+  await t.test('100 failing cancellations do not starve the next event', async () => {
+    const ids = Array.from({ length: 101 }, () => randomUUID());
+    await pool.query(`INSERT INTO events(id,creator_id,question,resolution_criteria,closes_at,status,closed_at)
+      SELECT id,$1,'Q','C',clock_timestamp()-interval '73 hours','AWAITING_OUTCOME',clock_timestamp()-interval '73 hours'
+      FROM unnest($2::uuid[]) AS id`, [author, ids]);
+    const alwaysFails: Settlement = async () => { throw new Error('injected failure'); };
+    const first = await processDueEvents(pool, alwaysFails);
+    assert.equal(first.errors.length, 100);
+    const second = await processDueEvents(pool, mock);
+    assert.equal(second.processed, 1);
+    assert.equal(second.errors.length, 0);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM events WHERE id=ANY($1::uuid[]) AND status='CANCELLED'", [ids])).rows[0].n, 1);
+    await pool.query("UPDATE events SET cancellation_retry_at=clock_timestamp()-interval '1 second' WHERE id=ANY($1::uuid[]) AND status='AWAITING_OUTCOME'", [ids]);
+    const retry = await processDueEvents(pool, mock);
+    assert.equal(retry.processed, 100);
+    assert.equal(retry.errors.length, 0);
   });
 });
