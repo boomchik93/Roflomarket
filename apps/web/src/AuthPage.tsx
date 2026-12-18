@@ -115,6 +115,10 @@ export function AuthPage({
             "Не удалось узнать результат регистрации. Проверьте соединение и попробуйте войти с теми же данными.",
           );
         }
+      } else if (error instanceof ApiError && error.uncertain) {
+        if (!(await checkSession())) {
+          setMessage("Не удалось подтвердить вход. Проверьте соединение и попробуйте ещё раз.");
+        }
       } else {
         setMessage(
           "Сервис временно недоступен. Проверьте соединение и попробуйте ещё раз.",
@@ -136,7 +140,7 @@ export function AuthPage({
     } catch (error) {
       if (
         error instanceof ApiError &&
-        error.code === "ALREADY_AUTHENTICATED" &&
+        (error.code === "ALREADY_AUTHENTICATED" || error.uncertain) &&
         (await checkSession())
       )
         return;

@@ -48,6 +48,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("returning to a guest form keeps the entered login and password", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ user: null })).mockResolvedValueOnce(json({ user: null })));
+  const actor = userEvent.setup();
+  open("/login");
+  await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
+  await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect((screen.getByLabelText("Логин") as HTMLInputElement).value).toBe("polina_2026");
+  expect((screen.getByLabelText("Пароль") as HTMLInputElement).value).toBe("test_pass_2026");
+});
+
+test("a lost login response checks the session and restores a confirmed login", async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(json({ user: null })).mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(json({ user }));
+  vi.stubGlobal("fetch", fetchMock);
+  const actor = userEvent.setup();
+  open("/login");
+  await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
+  await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
+  await actor.click(screen.getByRole("button", { name: "Войти" }));
+  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/auth/session", "/api/auth/login", "/api/auth/session"]);
+});
+
+test("a lost login response does not claim success when session is unavailable", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ user: null })).mockRejectedValueOnce(new TypeError("network")).mockRejectedValueOnce(new TypeError("offline")));
+  const actor = userEvent.setup();
+  open("/login");
+  await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
+  await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
+  await actor.click(screen.getByRole("button", { name: "Войти" }));
+  expect(await screen.findByText(/Не удалось подтвердить вход/)).toBeTruthy();
+  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+});
+
 test("a guest is sent to login and returns to a protected page after a successful login", async () => {
   const fetchMock = vi
     .fn()

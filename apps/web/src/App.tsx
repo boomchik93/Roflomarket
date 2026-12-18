@@ -60,15 +60,17 @@ export function App() {
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(0);
   const remoteChanged = useRef(false);
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (preserveGuestForm = false) => {
     const version = ++sessionVersion.current;
-    setSession({ status: "loading" });
+    setSession((current) => preserveGuestForm && current.status === "guest" ? current : { status: "loading" });
     try {
       const user = await getSession();
       if (version === sessionVersion.current)
         setSession(user ? { status: "signed-in", user } : { status: "guest" });
     } catch {
-      if (version === sessionVersion.current) setSession({ status: "unavailable" });
+      if (version === sessionVersion.current) {
+        setSession((current) => preserveGuestForm && current.status === "guest" ? current : { status: "unavailable" });
+      }
     }
   }, []);
   useEffect(() => {
@@ -88,7 +90,7 @@ export function App() {
         }
       }
     });
-    const onFocus = () => { if (pendingAuth.current === 0) void refreshSession(); };
+    const onFocus = () => { if (pendingAuth.current === 0) void refreshSession(true); };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') onFocus();
     };
