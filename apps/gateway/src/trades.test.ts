@@ -154,6 +154,39 @@ test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async
     assert.equal((await orders.find(r => r.status === 409)!.json()).error.code, 'INSUFFICIENT_FUNDS');
   });
 
+  await t.test('PostgreSQL bigint boundary applies to inputs and resulting balances', async () => {
+    const max = 9223372036854775807n;
+    const p = await market();
+    const eventId = p.split('/')[1];
+    const user = await register('trader_5');
+    const account = "SELECT id FROM users WHERE login='trader_5'";
+    await pool.query('UPDATE event_banks SET balance=$1 WHERE event_id=$2', [max - 125n, eventId]);
+    const order = { ...buy, expectedShares: '249' };
+    assert.equal((await post(p + 'buy', order, user)).status, 200);
+    const sale = { outcome: 'YES', shares: '249', expectedAmount: '124' };
+    await pool.query(`UPDATE accounts SET balance=$1 WHERE user_id=(${account})`, [max]);
+    for (const [action, body] of [
+      ['buy', order], ['sell', sale],
+      ['quote', { side: 'BUY', outcome: 'YES', amount: '125' }],
+      ['quote', { side: 'SELL', outcome: 'YES', shares: '249' }],
+    ] as const) {
+      const res = await post(p + action, body, user);
+      assert.equal(res.status, 409);
+      assert.equal((await res.json()).error.code, 'TRADE_OUT_OF_RANGE');
+    }
+    assert.equal((await pool.query('SELECT id FROM trades WHERE event_id=$1', [eventId])).rowCount, 1);
+    assert.equal((await pool.query('SELECT balance FROM event_banks WHERE event_id=$1', [eventId])).rows[0].balance, String(max));
+    assert.equal((await pool.query(`SELECT balance FROM accounts WHERE user_id=(${account})`)).rows[0].balance, String(max));
+    for (const [action, body, field] of [
+      ['buy', order, 'amount'], ['buy', order, 'expectedShares'],
+      ['sell', sale, 'shares'], ['sell', sale, 'expectedAmount'],
+    ] as const) {
+      const res = await post(p + action, { ...body, [field]: String(max + 1n) }, user);
+      assert.equal(res.status, 400);
+      assert.equal((await res.json()).error.field, field);
+    }
+  });
+
   await t.test('failure on the final insert rolls back money, position and journal', async () => {
     const p = await market();
     await pool.query("ALTER TABLE idempotency_keys ADD CONSTRAINT fail_test CHECK (key <> 'fail')");

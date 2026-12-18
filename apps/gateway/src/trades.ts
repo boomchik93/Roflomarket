@@ -10,11 +10,15 @@ export async function listPositions(pool: pg.Pool, userId: string) {
   return { items: rows };
 }
 
+const PG_BIGINT_MAX = (1n << 63n) - 1n;
+
 function positive(value: unknown, field: string) {
-  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) {
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,18}$/.test(value)) {
     throw new HttpError(400, 'INVALID_INPUT', field);
   }
-  return BigInt(value);
+  const parsed = BigInt(value);
+  if (parsed > PG_BIGINT_MAX) throw new HttpError(400, 'INVALID_INPUT', field);
+  return parsed;
 }
 
 function parseOrder(action: string, data: Record<string, unknown>, key: unknown) {
@@ -69,12 +73,21 @@ async function execute(client: pg.PoolClient, userId: string, eventId: string,
   const balance = BigInt(account.balance), owned = BigInt(totals.owned ?? 0);
   if (buy && quantity > balance) throw new HttpError(409, 'INSUFFICIENT_FUNDS');
   if (!buy && quantity > owned) throw new HttpError(409, 'INSUFFICIENT_SHARES');
-  const u = BigInt(bank.balance) - BigInt(totals.selected ?? 0);
-  const v = BigInt(bank.balance) - BigInt(totals.opposite ?? 0);
+  const bankBalance = BigInt(bank.balance);
+  const u = bankBalance - BigInt(totals.selected ?? 0);
+  const v = bankBalance - BigInt(totals.opposite ?? 0);
   if (u <= 0n || v <= 0n || u * v < 250000n) throw new Error('Invalid event reserves');
 
   const amount = buy ? quantity : sellProceeds(u, v, quantity);
   const shares = buy ? buyShares(u, v, quantity) : quantity;
+  const delta = buy ? amount : -amount;
+  const position = owned + (buy ? shares : -shares);
+  const nextBalance = balance - delta;
+  const nextBank = bankBalance + delta;
+  // Only persisted values must fit int8. Intermediate products can be larger.
+  if ([amount, shares, position, nextBalance, nextBank].some(n => n < 0n || n > PG_BIGINT_MAX)) {
+    throw new HttpError(409, 'TRADE_OUT_OF_RANGE');
+  }
   const quote = {
     eventId, side, outcome, amount: String(amount), shares: String(shares),
     unitPrice: { numerator: String(v), denominator: String(u + v) },
@@ -88,11 +101,9 @@ async function execute(client: pg.PoolClient, userId: string, eventId: string,
   if (confirmed !== (buy ? shares : amount)) throw new HttpError(409, 'QUOTE_CHANGED', undefined, quote);
 
   const id = randomUUID();
-  const delta = buy ? amount : -amount;
-  const position = owned + (buy ? shares : -shares);
-  const response = { ...quote, id, balance: String(balance - delta), position: String(position) };
-  await client.query('UPDATE accounts SET balance=balance-$2 WHERE user_id=$1', [userId, delta]);
-  await client.query('UPDATE event_banks SET balance=balance+$2 WHERE event_id=$1', [eventId, delta]);
+  const response = { ...quote, id, balance: String(nextBalance), position: String(position) };
+  await client.query('UPDATE accounts SET balance=$2 WHERE user_id=$1', [userId, nextBalance]);
+  await client.query('UPDATE event_banks SET balance=$2 WHERE event_id=$1', [eventId, nextBank]);
   await client.query(`
     INSERT INTO positions (event_id,user_id,outcome,shares) VALUES ($1,$2,$3,$4)
     ON CONFLICT (event_id,user_id,outcome) DO UPDATE SET shares=excluded.shares`,
