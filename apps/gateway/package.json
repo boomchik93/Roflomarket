@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "migrate": "tsx src/migrate.ts",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts",
