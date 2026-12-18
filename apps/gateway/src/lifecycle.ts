@@ -29,9 +29,22 @@ async function lockEvent(client: pg.PoolClient, eventId: string) {
   if (!result.rowCount) throw new HttpError(404, 'EVENT_NOT_FOUND');
   return result.rows[0];
 }
+async function notifyAuthor(client: pg.PoolClient, event: pg.QueryResultRow) {
+  await client.query('INSERT INTO event_notifications (event_id,user_id) VALUES ($1,$2) ON CONFLICT (event_id) DO NOTHING', [event.id, event.creator_id]);
+}
+export async function listPendingResults(pool: pg.Pool, userId: string) {
+  const { rows } = await pool.query(`
+    SELECT e.* FROM event_notifications n JOIN events e ON e.id=n.event_id
+    WHERE n.user_id=$1 AND e.status='AWAITING_OUTCOME'
+      AND e.closed_at + interval '72 hours' >= clock_timestamp()
+    ORDER BY n.created_at DESC, n.event_id DESC`, [userId]);
+  return { items: rows.map(publicEvent) };
+}
 async function effectiveClose(client: pg.PoolClient, event: pg.QueryResultRow, now: Date) {
   if (event.status === 'OPEN' && now.getTime() >= new Date(event.closes_at).getTime()) {
-    return (await client.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=closes_at WHERE id=$1 RETURNING *", [event.id])).rows[0];
+    const closed = (await client.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=closes_at WHERE id=$1 RETURNING *", [event.id])).rows[0];
+    await notifyAuthor(client, closed);
+    return closed;
   }
   return event;
 }
@@ -60,6 +73,7 @@ export async function transition(pool: pg.Pool, userId: string, eventId: string,
     if (action === 'close') {
       if (event.status !== 'OPEN') throw new HttpError(409, 'INVALID_STATE');
       event = (await client.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=$2 WHERE id=$1 RETURNING *", [eventId, now])).rows[0];
+      await notifyAuthor(client, event);
     } else if (action === 'resolve') {
       if (event.status !== 'AWAITING_OUTCOME' || deadlineExpired(new Date(event.closed_at), now)) throw new HttpError(409, 'INVALID_STATE');
       await settlement(client, eventId, { kind: 'resolve', outcome: data.outcome as Outcome });
@@ -79,42 +93,49 @@ export async function transition(pool: pg.Pool, userId: string, eventId: string,
   } finally { client.release(); }
 }
 
-// Each transition has its own transaction so an unavailable settlement cannot block other events.
+// Each worker claims events under a row lock; failures are deferred and do not block the batch.
 export async function processDueEvents(pool: pg.Pool, settlement: Settlement = unavailable) {
-  const candidates = await pool.query(`
-    SELECT id FROM events
-    WHERE (status='OPEN' AND closes_at <= clock_timestamp())
-       OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()
-           AND (cancellation_retry_at IS NULL OR cancellation_retry_at <= clock_timestamp()))
-    ORDER BY CASE WHEN status='OPEN' THEN closes_at
-                  ELSE COALESCE(cancellation_retry_at, closed_at + interval '72 hours') END, id
-    LIMIT 100`);
   const errors: string[] = [];
-  for (const { id } of candidates.rows) {
+  const attempted: string[] = [];
+  for (let i = 0; i < 100; i++) {
     const client = await pool.connect();
+    let id: string | undefined;
     try {
       await client.query('BEGIN');
-      let event = await lockEvent(client, id);
+      const candidates = await client.query(`
+        SELECT * FROM events
+        WHERE ((status='OPEN' AND closes_at <= clock_timestamp())
+          OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()))
+          AND (cancellation_retry_at IS NULL OR cancellation_retry_at <= clock_timestamp())
+          AND NOT (id = ANY($1::uuid[]))
+        ORDER BY CASE WHEN status='OPEN' THEN COALESCE(cancellation_retry_at, closes_at)
+                      ELSE COALESCE(cancellation_retry_at, closed_at + interval '72 hours') END, id
+        LIMIT 1 FOR UPDATE SKIP LOCKED`, [attempted]);
+      if (!candidates.rowCount) { await client.query('COMMIT'); break; }
+      let event = candidates.rows[0];
+      id = event.id as string;
+      attempted.push(id);
       const now = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now as Date;
       event = await effectiveClose(client, event, now);
-      await client.query('COMMIT');
       if (event.status === 'AWAITING_OUTCOME' && deadlineExpired(new Date(event.closed_at), now)) {
-        await client.query('BEGIN');
-        event = await lockEvent(client, id);
-        const later = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now as Date;
-        if (event.status === 'AWAITING_OUTCOME' && deadlineExpired(new Date(event.closed_at), later)) {
+        await client.query('SAVEPOINT settlement');
+        try {
           await settlement(client, id, { kind: 'cancel', automatic: true });
           await client.query("UPDATE events SET status='CANCELLED',outcome=NULL WHERE id=$1", [id]);
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT settlement');
+          await client.query("UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute' WHERE id=$1", [id]);
+          errors.push(error instanceof Error ? error.message : 'unknown error');
         }
-        await client.query('COMMIT');
       }
+      await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK');
       errors.push(error instanceof Error ? error.message : 'unknown error');
-      // Move failed overdue cancellations behind waiting events; retain state and funds.
-      await client.query(`UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute'
-        WHERE id=$1 AND status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()`, [id]);
+      if (id) await client.query(`UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute'
+        WHERE id=$1 AND ((status='OPEN' AND closes_at <= clock_timestamp())
+          OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()))`, [id]);
     } finally { client.release(); }
   }
-  return { processed: candidates.rowCount ?? 0, errors };
+  return { processed: attempted.length, errors };
 }

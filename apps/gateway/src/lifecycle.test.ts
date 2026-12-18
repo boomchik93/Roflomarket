@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { deadlineExpired, processDueEvents, transition, type Settlement } from './lifecycle.js';
 import { HttpError } from './http-error.js';
 import { trade } from './trades.js';
+import { createApp } from './app.js';
 
 test('result deadline includes exactly 72 hours', () => {
   const start = new Date('2030-01-01T00:00:00.000Z').getTime();
@@ -30,6 +32,14 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     await pool.query("INSERT INTO users (id,login,login_key,password_hash) VALUES ($1,$2,$2,'test')", [id, login]);
     await pool.query('INSERT INTO accounts (user_id,balance) VALUES ($1,1000)', [id]);
   }
+  const authorToken = randomBytes(32).toString('hex'), outsiderToken = randomBytes(32).toString('hex');
+  for (const [id, token] of [[author, authorToken], [outsider, outsiderToken]]) {
+    await pool.query("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES ($1,$2,clock_timestamp()+interval '1 day')", [createHash('sha256').update(token).digest('hex'), id]);
+  }
+  const server = createApp(pool);
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())));
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   async function event(offset: string) {
     const id = randomUUID();
     await pool.query(`INSERT INTO events(id,creator_id,question,resolution_criteria,closes_at) VALUES ($1,$2,'Q','C',clock_timestamp()+interval '${offset}')`, [id, author]);
@@ -45,6 +55,12 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     const [a, b] = await Promise.all([transition(pool, author, id, 'close', {}, 'same'), transition(pool, author, id, 'close', {}, 'same')]);
     assert.deepEqual(a, b);
     assert.equal(a.status, 'AWAITING_OUTCOME');
+    assert.equal((await fetch(url + '/api/me/pending-results')).status, 401);
+    const authorList = await (await fetch(url + '/api/me/pending-results', { headers: { cookie: 'sid=' + authorToken } })).json();
+    const outsiderList = await (await fetch(url + '/api/me/pending-results', { headers: { cookie: 'sid=' + outsiderToken } })).json();
+    assert.ok(authorList.items.some((item: { id: string }) => item.id === id));
+    assert.equal(outsiderList.items.some((item: { id: string }) => item.id === id), false);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_notifications WHERE event_id=$1', [id])).rows[0].n, 1);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM idempotency_keys WHERE operation=$1', ['close:' + id])).rows[0].n, 1);
     await assert.rejects(trade(pool, author, id, 'buy', { outcome: 'YES', amount: '1', expectedShares: '1' }, 'trade'), (e: unknown) => e instanceof HttpError && e.code === 'INVALID_STATE');
   });
@@ -106,12 +122,20 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     let row = (await pool.query('SELECT status,closed_at,closes_at FROM events WHERE id=$1', [id])).rows[0];
     assert.equal(row.status, 'AWAITING_OUTCOME');
     assert.equal(row.closed_at.toISOString(), row.closes_at.toISOString());
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_notifications WHERE event_id=$1', [id])).rows[0].n, 1);
     await pool.query("UPDATE events SET cancellation_retry_at=clock_timestamp()-interval '1 second' WHERE id=$1", [id]);
     await processDueEvents(pool, mock);
     row = (await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0];
     assert.equal(row.status, 'CANCELLED');
     await processDueEvents(pool, mock);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_settlements WHERE event_id=$1', [id])).rows[0].n, 1);
+  });
+  await t.test('simultaneous workers do not process the same event twice', async () => {
+    const id = await event('-73 hours');
+    const results = await Promise.all([processDueEvents(pool, mock), processDueEvents(pool, mock)]);
+    assert.equal(results.flatMap(result => result.errors).length, 0);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM test_settlements WHERE event_id=$1', [id])).rows[0].n, 1);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM event_notifications WHERE event_id=$1', [id])).rows[0].n, 1);
   });
   await t.test('100 failing cancellations do not starve the next event', async () => {
     const ids = Array.from({ length: 101 }, () => randomUUID());
