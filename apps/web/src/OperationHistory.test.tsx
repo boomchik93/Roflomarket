@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { OperationHistory } from './OperationHistory';
-import { authChangedEvent } from './authEvents';
+import { notifyAuthenticationChanged } from './authEvents';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const operation = (id: string, question: string) => ({
@@ -83,7 +83,7 @@ test('clears the old account on an authentication event and ignores late respons
   expect(container.textContent).toContain('Старая история');
   await click('Показать ещё');
   account = 'new';
-  await act(async () => { window.dispatchEvent(new Event(authChangedEvent)); });
+  await act(async () => { notifyAuthenticationChanged('start'); notifyAuthenticationChanged('end'); });
   expect(container.textContent).not.toContain('Старая история');
   expect(container.textContent).toContain('Новая история');
   await act(async () => { resolveOld(json({ ownerId: 'old', items: [operation('late', 'Устаревший ответ')], nextCursor: null })); });
@@ -110,7 +110,75 @@ test('clears history after logout', async () => {
   await render();
   expect(container.textContent).toContain('Моя история');
   loggedIn = false;
-  await act(async () => { window.dispatchEvent(new Event(authChangedEvent)); });
+  await act(async () => { notifyAuthenticationChanged('start'); notifyAuthenticationChanged('end'); });
   expect(container.textContent).not.toContain('Моя история');
+  expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
+});
+
+
+test('keeps history cleared until logout finishes even when the window regains focus', async () => {
+  let loggedIn = true;
+  const fetchMock = vi.fn(async (path: string) => {
+    if (!loggedIn) return json({}, 401);
+    return path === '/api/auth/session' ? json({ user: { id: 'one' } })
+      : json({ ownerId: 'one', items: [operation('1', 'Моя история')], nextCursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  await render();
+  expect(container.textContent).toContain('Моя история');
+  const requestsBeforeLogout = fetchMock.mock.calls.length;
+  await act(async () => {
+    notifyAuthenticationChanged('start');
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(container.textContent).not.toContain('Моя история');
+  expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLogout);
+  loggedIn = false;
+  await act(async () => { notifyAuthenticationChanged('end'); });
+  expect(container.textContent).not.toContain('Моя история');
+  expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
+});
+
+
+test('waits for all overlapping authentication requests before refreshing', async () => {
+  const fetchMock = vi.fn(async (path: string) => path === '/api/auth/session'
+    ? json({ user: { id: 'one' } })
+    : json({ ownerId: 'one', items: [operation('1', 'Моя история')], nextCursor: null }));
+  vi.stubGlobal('fetch', fetchMock);
+  await render();
+  const requestsBeforeAuth = fetchMock.mock.calls.length;
+  await act(async () => {
+    notifyAuthenticationChanged('start');
+    notifyAuthenticationChanged('start');
+    notifyAuthenticationChanged('end');
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeAuth);
+  expect(container.textContent).not.toContain('Моя история');
+  await act(async () => { notifyAuthenticationChanged('end'); });
+  expect(container.textContent).toContain('Моя история');
+});
+
+test('waits for authentication in another tab to finish', async () => {
+  const channels: FakeChannel[] = [];
+  class FakeChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor() { channels.push(this); }
+    close() { /* No resources in the test channel. */ }
+  }
+  vi.stubGlobal('BroadcastChannel', FakeChannel);
+  let loggedIn = true;
+  const fetchMock = vi.fn(async (path: string) => {
+    if (!loggedIn) return json({}, 401);
+    return path === '/api/auth/session' ? json({ user: { id: 'one' } })
+      : json({ ownerId: 'one', items: [operation('1', 'Моя история')], nextCursor: null });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  await render();
+  const requestsBeforeLogout = fetchMock.mock.calls.length;
+  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: 'start' })); });
+  expect(container.textContent).not.toContain('Моя история');
+  expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeLogout);
+  loggedIn = false;
+  await act(async () => { channels[0].onmessage?.(new MessageEvent('message', { data: 'end' })); });
   expect(container.textContent).toContain('Войдите, чтобы увидеть историю операций.');
 });

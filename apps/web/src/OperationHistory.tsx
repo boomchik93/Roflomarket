@@ -83,25 +83,34 @@ export function OperationHistory() {
   }, []);
 
   useEffect(() => {
-    function refresh() {
+    let authRequests = 0;
+    function clear() {
       request.current?.abort();
       owner.current = null;
       setItems([]);
       setCursor(null);
       setLoaded(false);
-      void load(null);
+      setError(null);
+      setLoading(true);
+    }
+    function refresh() {
+      clear();
+      if (authRequests === 0) void load(null);
+    }
+    function authenticationChanged(phase: 'start' | 'end') {
+      if (phase === 'start') {
+        authRequests++;
+        clear();
+      } else {
+        authRequests = Math.max(0, authRequests - 1);
+        if (authRequests === 0) refresh();
+      }
     }
     function visibilityChanged() {
       if (document.visibilityState === 'visible') refresh();
-      else {
-        request.current?.abort();
-        owner.current = null;
-        setItems([]);
-        setCursor(null);
-        setLoaded(false);
-      }
+      else clear();
     }
-    const unsubscribe = subscribeToAuthenticationChanges(refresh);
+    const unsubscribe = subscribeToAuthenticationChanges(authenticationChanged);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', visibilityChanged);
     refresh();
