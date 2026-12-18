@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeToAuthenticationChanges } from './authEvents';
 
 type Operation = {
   id: string;
@@ -38,6 +39,7 @@ export function OperationHistory() {
       const params = new URLSearchParams({ limit: '20' });
       if (next) params.set('cursor', next);
       const response = await fetch(`/api/me/history?${params}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       if (response.status === 401) {
         owner.current = null;
         setItems([]);
@@ -48,6 +50,18 @@ export function OperationHistory() {
       if (!response.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
       const page: Page = await response.json();
       if (controller.signal.aborted) return;
+      const sessionResponse = await fetch('/api/auth/session', { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (!sessionResponse.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
+      const session: { user: { id: string } | null } = await sessionResponse.json();
+      if (controller.signal.aborted) return;
+      if (!session.user || session.user.id !== page.ownerId) {
+        owner.current = null;
+        setItems([]);
+        setCursor(null);
+        setLoaded(false);
+        throw new Error('Аккаунт изменился. Загрузите историю заново.');
+      }
       if (next && owner.current !== page.ownerId) {
         owner.current = null;
         setItems([]);
@@ -69,8 +83,34 @@ export function OperationHistory() {
   }, []);
 
   useEffect(() => {
-    void load(null);
-    return () => request.current?.abort();
+    function refresh() {
+      request.current?.abort();
+      owner.current = null;
+      setItems([]);
+      setCursor(null);
+      setLoaded(false);
+      void load(null);
+    }
+    function visibilityChanged() {
+      if (document.visibilityState === 'visible') refresh();
+      else {
+        request.current?.abort();
+        owner.current = null;
+        setItems([]);
+        setCursor(null);
+        setLoaded(false);
+      }
+    }
+    const unsubscribe = subscribeToAuthenticationChanges(refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    refresh();
+    return () => {
+      request.current?.abort();
+      unsubscribe();
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+    };
   }, [load]);
 
   return <section aria-labelledby="history-title">
