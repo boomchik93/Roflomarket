@@ -79,10 +79,11 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
     assert.equal(row.balance, purchase.status === 'fulfilled' ? 501 : 500);
     assert.equal(count, purchase.status === 'fulfilled' ? 1 : 0);
   });
-  await t.test('missing settlement prevents false result and rolls back', async () => {
+  await t.test('missing bank prevents false result and rolls back', async () => {
     const id = await event('1 day');
     await transition(pool, author, id, 'close', {}, 'close');
-    await assert.rejects(transition(pool, author, id, 'resolve', { outcome: 'YES' }, 'resolve'), (e: unknown) => e instanceof HttpError && e.code === 'SETTLEMENT_UNAVAILABLE');
+    await pool.query('DELETE FROM event_banks WHERE event_id=$1', [id]);
+    await assert.rejects(transition(pool, author, id, 'resolve', { outcome: 'YES' }, 'resolve'), (e: unknown) => e instanceof HttpError && e.code === 'MISSING_EVENT_BANK');
     assert.equal((await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0].status, 'AWAITING_OUTCOME');
     const broken: Settlement = async (client, eventId) => {
       await client.query("INSERT INTO test_settlements(event_id,kind) VALUES ($1,'bad')", [eventId]);
