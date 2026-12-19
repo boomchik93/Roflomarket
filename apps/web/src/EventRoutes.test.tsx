@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
@@ -106,4 +106,29 @@ test('selected NO is passed to the trade and confirmed execution refreshes event
   await screen.findByText('Покупка выполнена');
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/events/' + id).length).toBeGreaterThanOrEqual(2);
   expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2);
+});
+
+test('changing outcome during a quote clears the stale terms before confirmation', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  let finishQuote!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { finishQuote = resolve; });
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: account });
+    if (url.endsWith('/quote')) return waiting;
+    return Response.json(event);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
+  await actor.type(await screen.findByLabelText('Сумма в тугриках'), '125');
+  await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
+  await actor.click(screen.getByRole('link', { name: /Нет ×2,00/ }));
+  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await act(async () => { finishQuote(Response.json({ eventId: id, side: 'BUY', outcome: 'YES', amount: '125', shares: '225',
+    unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' }, payout: '225', profit: '100', zeroProfit: false })); });
+  const form = screen.getByRole('form', { name: 'Торговля долями' });
+  await waitFor(() => expect(within(form).getByRole('button', { name: 'Нет' }).getAttribute('aria-pressed')).toBe('true'));
+  expect(within(form).queryByRole('button', { name: 'Подтвердить покупку' })).toBeNull();
+  expect((within(form).getByLabelText('Сумма в тугриках') as HTMLInputElement).value).toBe('');
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/buy'))).toHaveLength(0);
 });

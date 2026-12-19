@@ -135,6 +135,24 @@ test("retry preserves the original account, body and key across account changes 
   expect(sessionStorage.length).toBe(0);
 });
 
+test("switching outcome while a trade is unresolved keeps its original retry", async () => {
+  const view = render(<TradeForm eventId="event" userId="user" initialOutcome="YES" />);
+  respond(buy);
+  calculate();
+  await screen.findByText("Подтвердить покупку");
+  fetchMock.mockRejectedValueOnce(new Error("lost"));
+  click("Подтвердить покупку");
+  await screen.findByText("Повторить запрос");
+  view.rerender(<TradeForm eventId="event" userId="user" initialOutcome="NO" />);
+  respond({ ...buy, id: "trade", balance: "875", position: "225" });
+  click("Повторить запрос");
+  await screen.findByText("Покупка выполнена");
+  expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[1][1].body);
+  expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]);
+  click("Новая сделка");
+  expect(screen.getByRole("button", { name: "Нет" }).getAttribute("aria-pressed")).toBe("true");
+});
+
 test("invalid inputs, stale quotes and closed events cannot be confirmed", async () => {
   const view = render(form);
   for (const invalid of ["0", "01", "-1", "1.5", "9223372036854775808"]) calculate(invalid);

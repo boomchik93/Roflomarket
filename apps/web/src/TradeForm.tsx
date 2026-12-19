@@ -77,14 +77,13 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialO
   const buy = order.side === "BUY";
   const zero = quote?.side === "SELL" && quote.zeroProceeds;
   const previousOutcome = useRef(initialOutcome);
+  const selectionWaiting = previousOutcome.current !== initialOutcome && !pending;
   useEffect(() => {
-    if (previousOutcome.current !== initialOutcome) {
+    if (previousOutcome.current !== initialOutcome && !pending && !busy) {
       previousOutcome.current = initialOutcome;
-      if (!pending && !busy) {
-        setOrder(current => ({ ...current, outcome: initialOutcome, quantity: "" }));
-        setQuote(null);
-        setError("");
-      }
+      setOrder(current => ({ ...current, outcome: initialOutcome, quantity: "" }));
+      setQuote(null);
+      setError("");
     }
   }, [initialOutcome, pending, busy]);
 
@@ -96,7 +95,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialO
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || zero || (closed && !pending)) return;
+    if (busy || zero || selectionWaiting || (closed && !pending)) return;
     if (!positive(order.quantity)) {
       setError("Введите целое число от 1 до 9223372036854775807 без ведущих нулей.");
       return;
@@ -176,13 +175,13 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialO
           value={order.quantity} onChange={e => edit({ quantity: e.target.value })} />
       </label>
       <div aria-live="polite">
-        {quote && <Terms quote={quote} />}
-        {quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
-        {zero && <p>{messages.ZERO_PROCEEDS}</p>}
+        {quote && !selectionWaiting && <Terms quote={quote} />}
+        {!selectionWaiting && quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
+        {!selectionWaiting && zero && <p>{messages.ZERO_PROCEEDS}</p>}
         {pending && !busy && <p>Результат неизвестен. Повтор отправит ту же заявку без двойного списания.</p>}
       </div>
       {error && <div role="alert" className="form-message">{error}</div>}
-      {!zero && <button className="primary-button" disabled={busy} type="submit">
+      {!zero && <button className="primary-button" disabled={busy || selectionWaiting} type="submit">
         {busy ? "Отправляем…" : pending ? "Повторить запрос" : !quote ? "Рассчитать"
           : buy ? "Подтвердить покупку" : "Подтвердить продажу"}
       </button>}
