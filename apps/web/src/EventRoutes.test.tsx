@@ -44,6 +44,28 @@ test('session recheck preserves outcome and confirmation without executing it', 
   expect(fetcher.mock.calls.some(([url]) => url.endsWith('/resolve'))).toBe(false);
 });
 
+test('a session rejection arriving after focus refresh allows cancelling the rejected request', async () => {
+  const account = { id: 'user-a', login: 'author001', balance: '1000' };
+  let respond!: (value: Response) => void;
+  const waiting = new Promise<Response>(resolve => { respond = resolve; });
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: account });
+    if (url.endsWith('/cancel')) return waiting;
+    return Response.json({ ...event, creatorId: account.id });
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  await actor.click(await screen.findByRole('button', { name: 'Отменить событие' }));
+  await actor.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await screen.findByRole('button', { name: 'Не повторять' });
+  await act(async () => { respond(Response.json({ error: { code: 'AUTH_REQUIRED' } }, { status: 401 })); });
+  await actor.click(await screen.findByRole('button', { name: 'Отказаться от действия' }));
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/cancel'))).toHaveLength(1);
+  expect(await screen.findByRole('button', { name: 'Отменить событие' })).toBeTruthy();
+});
+
 test.each(['resolve', 'cancel'] as const)('after %s the account shows refreshed balance', async action => {
   const account = { id: 'user-a', login: 'author001', balance: '1000' };
   let completed = false;

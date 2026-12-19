@@ -5,9 +5,10 @@ import './event-controls.css';
 
 type Action = 'close' | 'resolve' | 'cancel';
 type Outcome = 'YES' | 'NO';
-type Attempt = { action: Action; outcome?: Outcome; key: string; rejected?: boolean; paused?: boolean };
+type Attempt = { action: Action; outcome?: Outcome; key: string; rejected?: boolean; paused?: boolean; requestId?: string };
 type Draft = { selection: Outcome | ''; confirm: Action | null };
 const actionLabel: Record<Action, string> = { close: 'Закрыть торги', resolve: 'Подтвердить исход', cancel: 'Отменить событие' };
+const attemptUpdated = 'roflomarket:event-action-updated';
 
 function recover(storageKey: string): Attempt | null {
   try {
@@ -45,6 +46,14 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => {
+    const sync = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === storageKey) setPending(recover(storageKey));
+    };
+    window.addEventListener(attemptUpdated, sync);
+    setPending(recover(storageKey));
+    return () => window.removeEventListener(attemptUpdated, sync);
+  }, [storageKey]);
+  useEffect(() => {
     const remaining = Date.parse(event.resultDeadline ?? '') - Date.now();
     if (!Number.isFinite(remaining) || remaining < 0) return;
     const timer = window.setTimeout(() => updateClock(n => n + 1), Math.min(remaining + 1, 2147483647));
@@ -59,7 +68,7 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
 
   async function send(attempt: Attempt, firstRequest = false) {
     if (running.current) return;
-    const inFlight = { ...attempt, rejected: false, paused: false };
+    const inFlight = { ...attempt, rejected: false, paused: false, requestId: crypto.randomUUID() };
     try { sessionStorage.setItem(storageKey, JSON.stringify(inFlight)); }
     catch { setMessage('Не удалось сохранить данные операции. Разрешите хранение данных в браузере.'); return; }
     setPending(inFlight);
@@ -82,12 +91,22 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
       onChanged();
       if (attempt.action !== 'close') onExecuted?.();
     } catch (reason) {
-      if (!active.current) return;
       const failure = reason instanceof ApiError ? reason : new ApiError('UNKNOWN', undefined, true);
+      const sessionError = failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED';
+      if (sessionError && (firstRequest || attempt.rejected === true)) {
+        // A remounted view may already have sent a newer request or removed this one.
+        const current = recover(storageKey);
+        if (current?.key === attempt.key && current.requestId === inFlight.requestId) {
+          try {
+            sessionStorage.setItem(storageKey, JSON.stringify({ ...current, rejected: true, paused: false }));
+            window.dispatchEvent(new CustomEvent(attemptUpdated, { detail: storageKey }));
+          } catch { /* Leave the request uncertain if the rejection cannot be saved. */ }
+        }
+      }
+      if (!active.current) return;
       if (failure.uncertain || ['AUTH_REQUIRED', 'SESSION_CHANGED', 'KEY_REUSED'].includes(failure.code)) {
-        const sessionError = failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED';
         const rejected = sessionError && (firstRequest || attempt.rejected === true);
-        const updated = { ...attempt, rejected, paused: false };
+        const updated = { ...inFlight, rejected, paused: false };
         try { sessionStorage.setItem(storageKey, JSON.stringify(updated)); } catch { /* Keep the saved attempt. */ }
         setPending(updated);
         setMessage(sessionError
