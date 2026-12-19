@@ -5,9 +5,15 @@ export class MarketServer extends Server {
   readonly quotes = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 
   override close(callback?: (error?: Error) => void): this {
-    // HTTP 'close' fires only after upgraded connections have disconnected.
-    super.close(callback);
-    this.quotes.close();
+    // HTTP and ws finish cleanup independently, in platform-dependent order.
+    let remaining = 2;
+    let failure: Error | undefined;
+    const finished = (error?: Error) => {
+      failure ??= error;
+      if (--remaining === 0) callback?.(failure);
+    };
+    super.close(finished);
+    this.quotes.close(finished);
     for (const client of this.quotes.clients) {
       client.close(1001, 'Server shutting down');
       const deadline = setTimeout(() => client.terminate(), 1000);

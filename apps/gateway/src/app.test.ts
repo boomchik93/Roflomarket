@@ -23,8 +23,9 @@ test('HTTP shutdown closes active quote clients without waiting for them to leav
   });
   await Promise.all(clients.map(client => once(client, 'open')));
   const codes = clients.map(client => once(client, 'close').then(([code]) => code));
-  const stopped = once(app, 'close');
-  app.close();
+  const stopped = new Promise<void>((resolve, reject) => {
+    app.close(error => error ? reject(error) : resolve());
+  });
   assert.deepEqual(await Promise.all(codes), [1001, 1001]);
   await stopped;
   assert.equal(app.quotes.clients.size, 0);
