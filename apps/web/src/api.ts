@@ -5,12 +5,13 @@ export class ApiError extends Error {
     public code: string,
     public field?: string,
     public uncertain = false,
+    public quote?: unknown,
   ) {
     super(code);
   }
 }
 
-async function request(path: string, options?: RequestInit): Promise<unknown> {
+export async function request(path: string, options?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -45,6 +46,7 @@ async function request(path: string, options?: RequestInit): Promise<unknown> {
           ? error.field
           : undefined,
         response.status >= 500,
+        data && typeof data === "object" && "quote" in data ? data.quote : undefined,
       );
     }
     throw new ApiError("REQUEST_FAILED", undefined, response.status >= 500);
