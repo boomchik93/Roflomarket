@@ -447,3 +447,22 @@ button:disabled {
     max-width: calc(100% - 100px);
   }
 }
+
+.account-positions { margin-bottom: 32px; }
+.account-positions h2 { font-size: 24px; margin: 0 0 18px; }
+.account-positions ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.account-positions li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(48px, auto) minmax(96px, auto);
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+.account-positions a { color: inherit; font-weight: 700; }
+@media (max-width: 600px) {
+  .account-positions li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .account-positions a { grid-column: 1 / -1; }
+}

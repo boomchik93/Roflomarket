@@ -3,10 +3,11 @@ import type pg from 'pg';
 import { HttpError } from './http-error.js';
 import { buyShares, sellProceeds } from './market.js';
 
-export async function listPositions(pool: pg.Pool, userId: string) {
+export async function listPositions(pool: pg.Pool, userId: string, includeQuestion = false) {
   const { rows } = await pool.query(`
-    SELECT event_id AS "eventId", outcome, shares::text AS shares
-    FROM positions WHERE user_id=$1 AND shares > 0 ORDER BY event_id, outcome`, [userId]);
+    SELECT p.event_id AS "eventId", p.outcome, p.shares::text AS shares${includeQuestion ? ', e.question' : ''}
+    FROM positions p ${includeQuestion ? 'JOIN events e ON e.id = p.event_id' : ''}
+    WHERE p.user_id=$1 AND p.shares > 0 ORDER BY p.event_id, p.outcome`, [userId]);
   return { items: rows };
 }
 

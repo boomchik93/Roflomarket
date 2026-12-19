@@ -146,7 +146,9 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       if (req.method === 'GET' && path === '/api/me/positions') {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
-        return send(res, 200, await listPositions(pool, user.id));
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
+        return send(res, 200, await listPositions(pool, user.id, url.searchParams.get('include') === 'question'));
       }
       if (req.method === 'GET' && path === '/api/me/pending-results') {
         const user = await getUser(pool, req);

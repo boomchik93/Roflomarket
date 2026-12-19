@@ -5,6 +5,7 @@ import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
+import { AccountPositions } from "./AccountPositions";
 import "./styles.css";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
@@ -13,9 +14,10 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutBusy }: {
+function Account({ session, showPrivateData, positionsVersion, onSessionChanged, onLogout, logoutBusy }: {
   session: Session;
   showPrivateData: boolean;
+  positionsVersion: number;
   onSessionChanged: () => void;
   onLogout: () => void;
   logoutBusy: boolean;
@@ -47,6 +49,7 @@ function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutB
       <div className="account-activity">
         {showPrivateData && (
           <>
+            <AccountPositions key={positionsVersion} accountId={session.user.id} onSessionChanged={onSessionChanged} />
             <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
             <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
           </>
@@ -59,6 +62,7 @@ function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutB
 export function App() {
   const location = useLocation();
   const [session, setSession] = useState<Session>({ status: "loading" });
+  const [positionsVersion, setPositionsVersion] = useState(0);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const sessionVersion = useRef(0);
@@ -81,6 +85,7 @@ export function App() {
     if (!pendingAuth.current) void refreshSession();
   }, [refreshSession]);
   const refreshAfterTrade = useCallback(async () => {
+    setPositionsVersion(version => version + 1);
     const version = ++sessionVersion.current;
     try {
       const user = await getSession();
@@ -214,6 +219,7 @@ export function App() {
                 key={session.status === "signed-in" ? session.user.id : "guest"}
                 session={session}
                 showPrivateData={!logoutBusy}
+                positionsVersion={positionsVersion}
                 onSessionChanged={reconcileSession}
                 onLogout={signOut}
                 logoutBusy={logoutBusy}
