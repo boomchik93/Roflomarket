@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { App } from './App';
+
+const id = '10000000-0000-0000-0000-000000000001';
+const quote = { unitPrice: { numerator: '500', denominator: '1000' },
+  multiplier: { numerator: '1000', denominator: '500' } };
+const event = { id, question: 'Будет ли снег?', resolutionCriteria: 'По данным метеостанции',
+  closesAt: '2099-12-10T12:00:00Z', closedAt: null, status: 'OPEN', outcome: null,
+  quotes: { YES: quote, NO: quote } };
+
+function open(path: string, respond: (url: string) => Response) {
+  const request = vi.fn(async (url: string) =>
+    url === '/api/auth/session' ? Response.json({ user: null }) : respond(url));
+  vi.stubGlobal('fetch', request);
+  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+  return request;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test('public feed opens the selected outcome and restores filters without another session request', async () => {
+  const actor = userEvent.setup();
+  const search = '?q=snow&filter=open&sort=late&page=2';
+  const request = open('/' + search, url => url === '/api/events/' + id
+    ? Response.json(event) : Response.json({ items: [event], hasMore: false }));
+  await actor.click(await screen.findByRole('link', { name: /Нет ×2,00/ }));
+  expect(await screen.findByText(event.resolutionCriteria)).toBeTruthy();
+  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  expect(screen.queryByText('История операций')).toBeNull();
+  const back = screen.getByText('← К списку событий');
+  expect(back.getAttribute('href')).toBe('/' + search + '#' + id);
+  await actor.click(back);
+  expect(await screen.findByDisplayValue('snow')).toBeTruthy();
+  await screen.findByText(event.question);
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    '/api/auth/session', '/api/events' + search, '/api/events/' + id, '/api/events' + search,
+  ]);
+});
+
+test('direct event URL distinguishes a temporary failure from a missing event', async () => {
+  const actor = userEvent.setup();
+  let attempts = 0;
+  open('/events/' + id, () => new Response(null, { status: ++attempts === 1 ? 503 : 404 }));
+  await actor.click(await screen.findByRole('button', { name: 'Повторить' }));
+  expect(await screen.findByText('Событие не найдено')).toBeTruthy();
+  expect(screen.getByText('← К списку событий').getAttribute('href')).toBe('/#' + id);
+});
+
+test('a different event returned for a direct link is never shown', async () => {
+  open('/events/' + id, () => Response.json({ ...event, id: 'other' }));
+  expect(await screen.findByRole('button', { name: 'Повторить' })).toBeTruthy();
+  expect(screen.queryByText(event.question)).toBeNull();
+});

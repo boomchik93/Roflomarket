@@ -6,30 +6,11 @@ import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./a
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import "./styles.css";
+import { Events } from "./Events";
 
 type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
-
-function Home({ session }: { session: Session }) {
-  return (
-    <main className="page-shell">
-      <div className="content-card">
-        <p className="eyebrow">РОФЛ-МАРКЕТ</p>
-        <h1>Лента событий</h1>
-        <p>
-          Здесь появятся события, за которыми можно следить вместе с друзьями.
-        </p>
-        {session.status === "guest" && (
-          <p>
-            <Link to="/login">Войти</Link> или{" "}
-            <Link to="/register">создать аккаунт</Link>
-          </p>
-        )}
-      </div>
-    </main>
-  );
-}
 
 function Account({ session, showPrivateData, onSessionChanged }: {
   session: Session;
@@ -181,7 +162,8 @@ export function App() {
         </main>
       ) : (
         <Routes>
-          <Route path="/" element={<Home session={session} />} />
+          <Route path="/" element={<Events guest={session.status === "guest"} />} />
+          <Route path="/events/:id" element={<Events />} />
           <Route
             path="/account"
             element={

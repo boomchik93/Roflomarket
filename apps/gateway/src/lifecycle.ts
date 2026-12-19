@@ -15,7 +15,7 @@ export function deadlineExpired(closedAt: Date, now: Date) {
   return now.getTime() > closedAt.getTime() + hours72;
 }
 
-function publicEvent(row: pg.QueryResultRow) {
+export function publicEvent(row: pg.QueryResultRow) {
   const closedAt = row.closed_at ? new Date(row.closed_at) : null;
   return {
     id: row.id, creatorId: row.creator_id, question: row.question,
