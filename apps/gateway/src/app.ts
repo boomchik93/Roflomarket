@@ -184,6 +184,8 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       if (req.method === 'POST' && path === '/api/events') {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
         const key = req.headers['idempotency-key'];
         if (typeof key !== 'string' || !key.trim() || key.length > 200) invalid();
         const event = validateEvent(await readBody(req));

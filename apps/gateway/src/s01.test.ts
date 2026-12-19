@@ -49,6 +49,10 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await post('/api/auth/login', registration)).status, 200);
     const event = { question: 'Будет ли снег?', resolutionCriteria: 'По данным метеостанции', closesAt: '2099-01-01T00:00:00Z' };
     assert.equal((await post('/api/events', event, { 'idempotency-key': 'guest' })).status, 401);
+    const wrongUser = await post('/api/events', event, { cookie: sessionCookie, 'idempotency-key': 'wrong-user', 'x-expected-user-id': 'another-user' });
+    assert.equal(wrongUser.status, 409);
+    assert.equal((await wrongUser.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 0);
     const headers = { cookie: sessionCookie, 'idempotency-key': 'same-key' };
     const events = await Promise.all([post('/api/events', event, headers), post('/api/events', event, headers)]);
     assert.deepEqual(events.map(r => r.status), [201, 201]);
