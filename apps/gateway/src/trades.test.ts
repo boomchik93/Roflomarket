@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { createApp } from './app.js';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 
 test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async t => {
   const connectionString = process.env.DATABASE_URL;
@@ -79,8 +81,13 @@ test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async
     assert.equal((await pool.query('SELECT * FROM accounts WHERE balance <> 1000')).rowCount, 0);
   });
 
-  await t.test('one debit for concurrent retries, changed terms require reconfirmation', async () => {
+  await t.test('two clients see a committed purchase, retries debit once and changed terms require reconfirmation', async t => {
+    const clients = [1, 2].map(() => new WebSocket(root.replace('http:', 'ws:') + 'quotes'));
+    t.after(() => clients.forEach(client => client.terminate()));
+    await Promise.all(clients.map(client => once(client, 'open', { signal: AbortSignal.timeout(5000) })));
+    const messages = Promise.all(clients.map(client => once(client, 'message', { signal: AbortSignal.timeout(5000) })));
     const responses = await Promise.all([1, 2].map(() => post(path + 'buy', buy, a, 'retry')));
+    for (const [message] of await messages) assert.equal(message.toString(), id);
     const first = await responses[0].json();
     assert.equal(first.balance, '875');
     assert.deepEqual(await responses[1].json(), first);

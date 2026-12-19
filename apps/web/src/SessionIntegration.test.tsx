@@ -5,6 +5,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import { remoteAuthenticationTimeout } from "./authEvents";
 
+vi.mock("./quoteStream", () => ({ watchQuotes: () => () => {} }));
+
 const user = { id: "one", login: "test_user", balance: "1000" };
 const event = { id: "one", question: "Событие к расчёту", resultDeadline: "2030-01-01T10:00:00Z" };
 

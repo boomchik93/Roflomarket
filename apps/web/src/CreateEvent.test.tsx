@@ -6,6 +6,8 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { CreateEvent } from './CreateEvent';
 import { App } from './App';
 
+vi.mock('./quoteStream', () => ({ watchQuotes: () => () => {} }));
+
 function Destination() { const { id } = useParams(); return <p>Создано: {id}</p>; }
 function open(userId = 'user-a') {
   render(<MemoryRouter initialEntries={['/events/new']}><Routes>

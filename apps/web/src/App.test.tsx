@@ -8,6 +8,8 @@ import { App } from "./App";
 import { PendingResultsView } from "./PendingResults";
 import { HistoryItem } from './OperationHistory';
 
+vi.mock("./quoteStream", () => ({ watchQuotes: () => () => {} }));
+
 test('history explains payouts and refunds without a trade', () => {
   const item = { id: '1', eventId: '2', question: 'Будет ли снег?', amount: '225',
     createdAt: '2030-01-01T10:00:00Z', shares: null };
