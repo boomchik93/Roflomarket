@@ -49,6 +49,7 @@ test('N03 public events API on PostgreSQL', { skip: !process.env.DATABASE_URL },
   const { id, creatorId } = await created.json();
   const detail = async () => (await get('/' + id)).json();
   const first = await detail();
+  assert.equal(first.creatorLogin, 'reader_1');
   assert.equal(first.resolutionCriteria, data.resolutionCriteria);
   assert.equal(first.status, 'OPEN');
   assert.deepEqual(first.quotes.YES.multiplier, { numerator: '1000', denominator: '500' });

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { TradeForm } from './TradeForm';
 import './events.css';
 
 type Side = 'YES' | 'NO';
@@ -7,6 +8,7 @@ type Ratio = { numerator: string; denominator: string };
 export type MarketEvent = {
   id: string;
   question: string;
+  creatorLogin?: string;
   resolutionCriteria: string;
   closesAt: string;
   closedAt: string | null;
@@ -59,8 +61,37 @@ export function EventCard({ event, search = '', detail = false }: {
       })}</div>
       {detail && <p className="quote-note">Итоговый коэффициент зависит от суммы покупки. Выбор исхода не списывает средства.</p>}
     </>}
-    {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
+    <div className="event-footer">
+      {event.creatorLogin && <span className="event-author">Автор: {event.creatorLogin}</span>}
+      {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
+    </div>
   </article>;
+}
+
+function FilterMenu({ name, label, value, options }: { name: string; label: string; value: string; options: { value: string; label: string }[] }) {
+  const [selected, setSelected] = useState(value);
+  const details = useRef<HTMLDetailsElement>(null);
+  const current = options.find(option => option.value === selected) ?? options[0];
+  return <details className="filter-menu" ref={details} onToggle={event => {
+    const currentMenu = event.currentTarget;
+    if (currentMenu.open) currentMenu.closest('form')?.querySelectorAll<HTMLDetailsElement>('details.filter-menu').forEach(menu => {
+      if (menu !== currentMenu) menu.open = false;
+    });
+  }} onKeyDown={event => {
+    if (event.key === 'Escape' && details.current?.open) {
+      details.current.open = false;
+      details.current.querySelector('summary')?.focus();
+    }
+  }}>
+    <summary aria-label={label}>{current.label}</summary>
+    <div className="filter-options" aria-label={label}>
+      {options.map(option => <button key={option.value} type="button" aria-pressed={option.value === selected}
+        onClick={() => { setSelected(option.value); if (details.current) details.current.open = false; details.current?.querySelector('summary')?.focus(); }}>
+        {option.label}
+      </button>)}
+    </div>
+    <input type="hidden" name={name} value={selected} />
+  </details>;
 }
 
 function validEvent(event: MarketEvent) {
@@ -107,9 +138,9 @@ export function EventView({ state, search, retry }: { state: State; search: stri
   </>;
 }
 
-export function Events({ guest = false }: { guest?: boolean }) {
+export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boolean; userId?: string; onTradeExecuted?: () => void }) {
   const { id } = useParams();
-  const { search, hash } = useLocation();
+  const { search, hash, pathname } = useLocation();
   const navigate = useNavigate();
   const detail = id !== undefined;
   const params = new URLSearchParams(search);
@@ -123,7 +154,7 @@ export function Events({ guest = false }: { guest?: boolean }) {
     const update = (state: State) => {
       if (!controller.signal.aborted) setResult({ path, state });
     };
-    update('loading');
+    setResult(current => current?.path === path ? current : { path, state: 'loading' });
     fetchEvents(path, controller.signal).then(update).catch(() => update('error'));
     return () => controller.abort();
   }, [path, attempt]);
@@ -136,7 +167,7 @@ export function Events({ guest = false }: { guest?: boolean }) {
     const timer = setTimeout(() => setAttempt(n => n + 1), Math.min(2147483647, Math.max(5000, next - Date.now() + 500)));
     return () => clearTimeout(timer);
   }, [result, detail, hash, path]);
-  return <main className="events">
+  return <main id="main-content" tabIndex={-1} className="events">
     {detail ? <Link className="back" to={'/' + feed + '#' + id}>← К списку событий</Link> : <>
       <div className="feed-heading">
         <h1>Лента событий</h1>
@@ -151,15 +182,22 @@ export function Events({ guest = false }: { guest?: boolean }) {
         navigate('/?' + query);
       }}>
         <input type="search" name="q" maxLength={200} aria-label="Поиск событий" placeholder="Поиск событий" defaultValue={params.get('q') ?? ''} />
-        <select name="filter" aria-label="Статус" defaultValue={params.get('filter') ?? 'all'}>
-          <option value="all">Все события</option><option value="open">Открытые</option><option value="finished">Завершённые</option>
-        </select>
-        <select name="sort" aria-label="Сортировка" defaultValue={params.get('sort') ?? 'soon'}>
-          <option value="soon">Сначала ближайшие</option><option value="late">Сначала поздние</option>
-        </select>
+        <FilterMenu name="filter" label="Статус" value={params.get('filter') ?? 'all'} options={[{ value: 'all', label: 'Все события' }, { value: 'open', label: 'Открытые' }, { value: 'finished', label: 'Завершённые' }]} />
+        <FilterMenu name="sort" label="Сортировка" value={params.get('sort') ?? 'soon'} options={[{ value: 'soon', label: 'Сначала ближайшие' }, { value: 'late', label: 'Сначала поздние' }]} />
         <button>Применить</button>
       </form>
     </>}
     <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => setAttempt(n => n+1)} />
+    {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
+      userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
+        initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}
+        onOutcomeChange={outcome => {
+          const next = new URLSearchParams(search);
+          next.set('outcome', outcome);
+          navigate({ pathname, search: '?' + next, hash }, { replace: true });
+        }}
+        onExecuted={() => { setAttempt(n => n + 1); onTradeExecuted?.(); }} />
+        : result.state.status === 'OPEN' && <p><Link to="/login" state={{ from: pathname + search }}>Войдите, чтобы торговать</Link></p>
+    )}
   </main>;
 }

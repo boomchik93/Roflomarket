@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
@@ -25,13 +25,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('filter menu applies the selected status', async () => {
+  const actor = userEvent.setup();
+  const request = open('/', () => Response.json({ items: [], hasMore: false }));
+  await actor.click(await screen.findByLabelText('Статус', { selector: 'summary' }));
+  await actor.click(screen.getByRole('button', { name: 'Открытые' }));
+  await actor.click(screen.getByRole('button', { name: 'Применить' }));
+  expect(screen.getByLabelText('Статус', { selector: 'summary' }).textContent).toBe('Открытые');
+  expect(request.mock.calls.some(([url]) => url.includes('filter=open'))).toBe(true);
+});
+
+test('opening one filter closes the other', async () => {
+  const actor = userEvent.setup();
+  open('/', () => Response.json({ items: [], hasMore: false }));
+  const status = await screen.findByLabelText('Статус', { selector: 'summary' });
+  const sort = screen.getByLabelText('Сортировка', { selector: 'summary' });
+  await actor.click(status);
+  expect(status.parentElement?.hasAttribute('open')).toBe(true);
+  await actor.click(sort);
+  await waitFor(() => expect(status.parentElement?.hasAttribute('open')).toBe(false));
+  expect(sort.parentElement?.hasAttribute('open')).toBe(true);
+});
+
 test('public feed opens the selected outcome and restores filters without another session request', async () => {
   const actor = userEvent.setup();
   const search = '?q=snow&filter=open&sort=late&page=2';
   const request = open('/' + search, url => url === '/api/events/' + id
     ? Response.json(event) : Response.json({ items: [event], hasMore: false }));
+  await screen.findByText(event.question);
+  expect(screen.getByRole('main').id).toBe('main-content');
+  expect(screen.getByRole('link', { name: 'Перейти к содержимому' }).getAttribute('href')).toBe('#main-content');
   await actor.click(await screen.findByRole('link', { name: /Нет ×2,00/ }));
   expect(await screen.findByText(event.resolutionCriteria)).toBeTruthy();
+  expect(screen.getByRole('main').id).toBe('main-content');
   expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
   expect(screen.queryByText('История операций')).toBeNull();
   const back = screen.getByText('← К списку событий');
@@ -57,4 +83,65 @@ test('a different event returned for a direct link is never shown', async () => 
   open('/events/' + id, () => Response.json({ ...event, id: 'other' }));
   expect(await screen.findByRole('button', { name: 'Повторить' })).toBeTruthy();
   expect(screen.queryByText(event.question)).toBeNull();
+});
+
+test('selected NO is passed to the trade and confirmed execution refreshes event and session', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  const tradeQuote = { eventId: id, side: 'BUY', outcome: 'NO', amount: '125', shares: '225',
+    unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' },
+    payout: '225', profit: '100', zeroProfit: false };
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: account });
+    if (url.endsWith('/quote')) return Response.json(tradeQuote);
+    if (url.endsWith('/buy')) return Response.json({ ...tradeQuote, id: 'trade', balance: '875', position: '225' });
+    return Response.json(event);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=NO']}><App /></MemoryRouter>);
+  expect((await screen.findByRole('button', { name: 'Нет' })).getAttribute('aria-pressed')).toBe('true');
+  await actor.type(screen.getByLabelText('Сумма в тугриках'), '125');
+  await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
+  await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
+  await screen.findByText('Покупка выполнена');
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/events/' + id).length).toBeGreaterThanOrEqual(2);
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2);
+});
+
+test('changing outcome during a quote clears the stale terms before confirmation', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  let finishQuote!: (response: Response) => void;
+  const waiting = new Promise<Response>(resolve => { finishQuote = resolve; });
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: account });
+    if (url.endsWith('/quote')) return waiting;
+    return Response.json(event);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
+  await actor.type(await screen.findByLabelText('Сумма в тугриках'), '125');
+  await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
+  await actor.click(screen.getByRole('link', { name: /Нет ×2,00/ }));
+  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await act(async () => { finishQuote(Response.json({ eventId: id, side: 'BUY', outcome: 'YES', amount: '125', shares: '225',
+    unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' }, payout: '225', profit: '100', zeroProfit: false })); });
+  const form = screen.getByRole('form', { name: 'Торговля долями' });
+  await waitFor(() => expect(within(form).getByRole('button', { name: 'Нет' }).getAttribute('aria-pressed')).toBe('true'));
+  expect(within(form).queryByRole('button', { name: 'Подтвердить покупку' })).toBeNull();
+  expect((within(form).getByLabelText('Сумма в тугриках') as HTMLInputElement).value).toBe('');
+  expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/buy'))).toHaveLength(0);
+});
+
+test('selecting an outcome in the form keeps the card selection in sync', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url === '/api/auth/session' ? Response.json({ user: account }) : Response.json(event)));
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
+  const form = await screen.findByRole('form', { name: 'Торговля долями' });
+  await actor.click(within(form).getByRole('button', { name: 'Нет' }));
+  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await actor.click(screen.getByRole('link', { name: /Да ×2,00/ }));
+  expect(within(form).getByRole('button', { name: 'Да' }).getAttribute('aria-pressed')).toBe('true');
 });

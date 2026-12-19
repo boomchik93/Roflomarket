@@ -5,8 +5,8 @@ import { HttpError } from './http-error.js';
 function describe(row: pg.QueryResultRow) {
   // A read must not wait for the background worker to observe the deadline.
   const expired = row.status === 'OPEN' && row.expired;
-  const event = publicEvent(expired
-    ? { ...row, status: 'AWAITING_OUTCOME', closed_at: row.closes_at } : row);
+  const event = { ...publicEvent(expired
+    ? { ...row, status: 'AWAITING_OUTCOME', closed_at: row.closes_at } : row), creatorLogin: row.creator_login };
   if (event.status !== 'OPEN') return { ...event, quotes: null };
   if (row.balance == null) throw new HttpError(503, 'MISSING_EVENT_BANK');
   const yes = BigInt(row.balance) - BigInt(row.yes);
@@ -21,9 +21,9 @@ function describe(row: pg.QueryResultRow) {
 
 // One snapshot for the event, bank and outstanding positions. Aggregate only the requested page.
 const query = `
-  SELECT e.*, b.balance, e.closes_at <= statement_timestamp() AS expired,
+  SELECT e.*, u.login AS creator_login, b.balance, e.closes_at <= statement_timestamp() AS expired,
     coalesce(p.yes,0) AS yes, coalesce(p.no,0) AS no
-  FROM page e LEFT JOIN event_banks b ON b.event_id=e.id
+  FROM page e JOIN users u ON u.id=e.creator_id LEFT JOIN event_banks b ON b.event_id=e.id
   LEFT JOIN LATERAL (
     SELECT sum(shares) FILTER (WHERE outcome='YES') AS yes,
            sum(shares) FILTER (WHERE outcome='NO') AS no

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { execute, matchesQuote, positive, preview, type Order, type Quote, type Receipt } from "./trades";
 import "./TradeForm.css";
@@ -6,6 +6,8 @@ import "./TradeForm.css";
 type Props = {
   eventId: string;
   userId: string;
+  initialOutcome?: "YES" | "NO";
+  onOutcomeChange?: (outcome: "YES" | "NO") => void;
   closed?: boolean;
   onExecuted?: (receipt: Receipt) => void;
 };
@@ -64,10 +66,10 @@ export function TradeForm(props: Props) {
   return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props & { storageKey: string }) {
+function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
   const [pending, setPending] = useState(() => restore(storageKey, eventId));
   const [order, setOrder] = useState<Order>(pending?.order ?? {
-    eventId, outcome: "YES", side: "BUY", quantity: "",
+    eventId, outcome: initialOutcome, side: "BUY", quantity: "",
   });
   const [quote, setQuote] = useState<Quote | null>(pending?.quote ?? null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -75,6 +77,16 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props 
   const [error, setError] = useState("");
   const buy = order.side === "BUY";
   const zero = quote?.side === "SELL" && quote.zeroProceeds;
+  const previousOutcome = useRef(initialOutcome);
+  const selectionWaiting = previousOutcome.current !== initialOutcome && !pending;
+  useEffect(() => {
+    if (previousOutcome.current !== initialOutcome && !pending && !busy) {
+      previousOutcome.current = initialOutcome;
+      setOrder(current => ({ ...current, outcome: initialOutcome, quantity: "" }));
+      setQuote(null);
+      setError("");
+    }
+  }, [initialOutcome, pending, busy]);
 
   function edit(change: Partial<Order>) {
     setOrder({ ...order, ...change });
@@ -84,7 +96,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props 
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || zero || (closed && !pending)) return;
+    if (busy || zero || selectionWaiting || (closed && !pending)) return;
     if (!positive(order.quantity)) {
       setError("Введите целое число от 1 до 9223372036854775807 без ведущих нулей.");
       return;
@@ -137,7 +149,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props 
         <Terms quote={receipt} />
         <p>Баланс после сделки — {receipt.balance} туг.<br />Осталось долей — {receipt.position}</p>
       </div>
-      {!closed && <button className="primary-button" onClick={() => {
+      {!closed && <button className="primary-button" disabled={selectionWaiting} onClick={() => {
         setReceipt(null);
         edit({ quantity: "" });
       }} type="button">Новая сделка</button>}
@@ -157,20 +169,20 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props 
         <legend>Исход</legend>
         {(["YES", "NO"] as const).map(outcome =>
           <button key={outcome} type="button" aria-pressed={outcome === order.outcome}
-            onClick={() => edit({ outcome })}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
+            onClick={() => { edit({ outcome }); onOutcomeChange?.(outcome); }}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
       </fieldset>
       <label>{buy ? "Сумма в тугриках" : "Количество долей"}
         <input inputMode="numeric" autoComplete="off" disabled={busy || !!pending}
           value={order.quantity} onChange={e => edit({ quantity: e.target.value })} />
       </label>
       <div aria-live="polite">
-        {quote && <Terms quote={quote} />}
-        {quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
-        {zero && <p>{messages.ZERO_PROCEEDS}</p>}
+        {quote && !selectionWaiting && <Terms quote={quote} />}
+        {!selectionWaiting && quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
+        {!selectionWaiting && zero && <p>{messages.ZERO_PROCEEDS}</p>}
         {pending && !busy && <p>Результат неизвестен. Повтор отправит ту же заявку без двойного списания.</p>}
       </div>
       {error && <div role="alert" className="form-message">{error}</div>}
-      {!zero && <button className="primary-button" disabled={busy} type="submit">
+      {!zero && <button className="primary-button" disabled={busy || selectionWaiting} type="submit">
         {busy ? "Отправляем…" : pending ? "Повторить запрос" : !quote ? "Рассчитать"
           : buy ? "Подтвердить покупку" : "Подтвердить продажу"}
       </button>}

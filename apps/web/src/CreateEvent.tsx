@@ -102,7 +102,7 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
     void send(next);
   }
 
-  if (attempt) return <main className="page-shell"><section className="content-card create-event">
+  if (attempt) return <main id="main-content" tabIndex={-1} className="page-shell"><section className="content-card create-event">
     <h1>Создание события</h1>
     <p role="status">Результат предыдущей попытки пока неизвестен.</p>
     <p><strong>{attempt.event.question}</strong></p>
@@ -111,7 +111,7 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
     <button className="primary-button" disabled={busy} onClick={() => void send(attempt)}>{busy ? 'Проверяем…' : 'Проверить создание'}</button>
   </section></main>;
 
-  return <main className="page-shell"><section className="content-card create-event">
+  return <main id="main-content" tabIndex={-1} className="page-shell"><section className="content-card create-event">
     <Link to="/">← К событиям</Link>
     <h1>Создать событие</h1>
     <p>Задайте вопрос с ответом «Да» или «Нет» и укажите, как определить результат. Создание бесплатно.</p>

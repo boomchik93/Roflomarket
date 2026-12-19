@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TradeForm } from "./TradeForm";
 
 const fetchMock = vi.fn();
@@ -133,6 +133,25 @@ test("retry preserves the original account, body and key across account changes 
   expect(fetchMock.mock.calls[3]).toEqual(fetchMock.mock.calls[1]);
   expect(fetchMock.mock.calls[4]).toEqual(fetchMock.mock.calls[1]);
   expect(sessionStorage.length).toBe(0);
+});
+
+test("switching outcome while a trade is unresolved keeps its original retry", async () => {
+  const view = render(<TradeForm eventId="event" userId="user" initialOutcome="YES" />);
+  respond(buy);
+  calculate();
+  await screen.findByText("Подтвердить покупку");
+  fetchMock.mockRejectedValueOnce(new Error("lost"));
+  click("Подтвердить покупку");
+  await screen.findByText("Повторить запрос");
+  view.rerender(<TradeForm eventId="event" userId="user" initialOutcome="NO" />);
+  respond({ ...buy, id: "trade", balance: "875", position: "225" });
+  click("Повторить запрос");
+  await screen.findByText("Покупка выполнена");
+  expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[1][1].body);
+  expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Новая сделка" }) as HTMLButtonElement).disabled).toBe(false));
+  click("Новая сделка");
+  expect(screen.getByRole("button", { name: "Нет" }).getAttribute("aria-pressed")).toBe("true");
 });
 
 test("invalid inputs, stale quotes and closed events cannot be confirmed", async () => {
