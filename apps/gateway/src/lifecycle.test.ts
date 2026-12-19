@@ -51,6 +51,12 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
   };
   await t.test('only author closes, replay is safe, and trade cannot happen after close', async () => {
     const id = await event('1 day');
+    const wrongSession = await fetch(url + '/api/events/' + id + '/close', { method: 'POST', headers: {
+      cookie: 'sid=' + authorToken, 'content-type': 'application/json', 'idempotency-key': 'mismatch', 'x-expected-user-id': outsider,
+    }, body: '{}' });
+    assert.equal(wrongSession.status, 409);
+    assert.equal((await wrongSession.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0].status, 'OPEN');
     await assert.rejects(transition(pool, outsider, id, 'close', {}, 'foreign'), (e: unknown) => e instanceof HttpError && e.code === 'NOT_CREATOR');
     const [a, b] = await Promise.all([transition(pool, author, id, 'close', {}, 'same'), transition(pool, author, id, 'close', {}, 'same')]);
     assert.deepEqual(a, b);

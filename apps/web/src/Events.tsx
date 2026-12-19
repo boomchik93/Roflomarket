@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TradeForm } from './TradeForm';
+import { EventControls } from './EventControls';
 import './events.css';
 
 type Side = 'YES' | 'NO';
 type Ratio = { numerator: string; denominator: string };
 export type MarketEvent = {
   id: string;
+  creatorId?: string;
   question: string;
   creatorLogin?: string;
   resolutionCriteria: string;
   closesAt: string;
   closedAt: string | null;
+  resultDeadline?: string | null;
   status: 'OPEN' | 'AWAITING_OUTCOME' | 'RESOLVED' | 'CANCELLED';
   outcome: Side | null;
   quotes: Record<Side, { unitPrice: Ratio; multiplier: Ratio }> | null;
@@ -138,7 +141,7 @@ export function EventView({ state, search, retry }: { state: State; search: stri
   </>;
 }
 
-export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boolean; userId?: string; onTradeExecuted?: () => void }) {
+export function Events({ guest = false, userId, onTradeExecuted, onSessionChanged }: { guest?: boolean; userId?: string; onTradeExecuted?: () => void; onSessionChanged?: () => void }) {
   const { id } = useParams();
   const { search, hash, pathname } = useLocation();
   const navigate = useNavigate();
@@ -188,6 +191,8 @@ export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boo
       </form>
     </>}
     <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => setAttempt(n => n+1)} />
+    {detail && userId && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && result.state.creatorId === userId &&
+      <EventControls key={userId + ':' + result.state.id + ':' + result.state.status} event={result.state} userId={userId} onChanged={() => setAttempt(n => n + 1)} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged} />}
     {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
       userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
         initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}

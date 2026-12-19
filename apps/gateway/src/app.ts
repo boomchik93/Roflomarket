@@ -177,6 +177,8 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       if (req.method === 'POST' && lifecycle) {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
         const action = lifecycle[2] as 'close' | 'resolve' | 'cancel';
         return send(res, 200, await transition(pool, user.id, lifecycle[1].toLowerCase(), action,
           await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement));
