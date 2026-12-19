@@ -45,7 +45,8 @@
   text-align: left; border: 0; border-radius: 8px; background: white; color: var(--red);
 }
 .events .filter-options button:hover, .events .filter-options button[aria-pressed="true"] { background: var(--color-surface); }
-.event-author { font-weight: 600; }
+.event-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+.event-author { color: var(--color-brand-muted); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .events button, .outcomes a[aria-current], .outcomes a:hover { background: var(--red); color: white; border-color: var(--red); }
 .events button:hover { background: #84243a; }
 .events :focus-visible { outline: 3px solid #c74456; outline-offset: 3px; }
@@ -69,7 +70,7 @@
 .quote-title { margin: auto 0 10px; }
 .outcomes a { display: flex; flex: 1; justify-content: space-between; flex-wrap: wrap; gap: 6px; background: var(--color-surface); min-width: 0; }
 .events .more, .events .back, .events nav a { font-weight: 600; }
-.events .more { margin-top: 20px; align-self: flex-start; }
+.events .more { margin-left: auto; }
 .events a:not(.outcomes a):hover, .events p a { text-decoration: underline; }
 .events .back { display: inline-block; margin-bottom: 24px; }
 .event-card.detail { max-width: 800px; padding: clamp(18px, 4vw, 40px); }

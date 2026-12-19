@@ -42,7 +42,6 @@ export function EventCard({ event, search = '', detail = false }: {
   const Heading = detail ? 'h1' : 'h2';
   return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
     <div className="event-meta">
-      {event.creatorLogin && <span className="event-author">Автор: {event.creatorLogin}</span>}
       <span className={'status ' + event.status}>{statuses[event.status]}</span>
       <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>
     </div>
@@ -62,7 +61,10 @@ export function EventCard({ event, search = '', detail = false }: {
       })}</div>
       {detail && <p className="quote-note">Итоговый коэффициент зависит от суммы покупки. Выбор исхода не списывает средства.</p>}
     </>}
-    {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
+    <div className="event-footer">
+      {event.creatorLogin && <span className="event-author">Автор: {event.creatorLogin}</span>}
+      {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
+    </div>
   </article>;
 }
 
@@ -70,7 +72,12 @@ function FilterMenu({ name, label, value, options }: { name: string; label: stri
   const [selected, setSelected] = useState(value);
   const details = useRef<HTMLDetailsElement>(null);
   const current = options.find(option => option.value === selected) ?? options[0];
-  return <details className="filter-menu" ref={details} onKeyDown={event => {
+  return <details className="filter-menu" ref={details} onToggle={event => {
+    const currentMenu = event.currentTarget;
+    if (currentMenu.open) currentMenu.closest('form')?.querySelectorAll<HTMLDetailsElement>('details.filter-menu').forEach(menu => {
+      if (menu !== currentMenu) menu.open = false;
+    });
+  }} onKeyDown={event => {
     if (event.key === 'Escape' && details.current?.open) {
       details.current.open = false;
       details.current.querySelector('summary')?.focus();

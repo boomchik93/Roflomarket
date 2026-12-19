@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
@@ -33,6 +33,18 @@ test('filter menu applies the selected status', async () => {
   await actor.click(screen.getByRole('button', { name: 'Применить' }));
   expect(screen.getByLabelText('Статус', { selector: 'summary' }).textContent).toBe('Открытые');
   expect(request.mock.calls.some(([url]) => url.includes('filter=open'))).toBe(true);
+});
+
+test('opening one filter closes the other', async () => {
+  const actor = userEvent.setup();
+  open('/', () => Response.json({ items: [], hasMore: false }));
+  const status = await screen.findByLabelText('Статус', { selector: 'summary' });
+  const sort = screen.getByLabelText('Сортировка', { selector: 'summary' });
+  await actor.click(status);
+  expect(status.parentElement?.hasAttribute('open')).toBe(true);
+  await actor.click(sort);
+  await waitFor(() => expect(status.parentElement?.hasAttribute('open')).toBe(false));
+  expect(sort.parentElement?.hasAttribute('open')).toBe(true);
 });
 
 test('public feed opens the selected outcome and restores filters without another session request', async () => {
