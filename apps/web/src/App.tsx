@@ -203,6 +203,7 @@ export function App() {
           <Events
             userId={session.status === "signed-in" && !logoutBusy ? session.user.id : undefined}
             onTradeExecuted={() => void refreshAfterTrade()}
+            onSessionChanged={reconcileSession}
           />
         }
       />

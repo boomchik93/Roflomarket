@@ -18,7 +18,7 @@ function recover(storageKey: string): Attempt | null {
   } catch { return null; }
 }
 
-export function EventControls({ event, userId, onChanged }: { event: MarketEvent; userId: string; onChanged: () => void }) {
+export function EventControls({ event, userId, onChanged, onSessionChanged }: { event: MarketEvent; userId: string; onChanged: () => void; onSessionChanged?: () => void }) {
   const storageKey = `roflomarket:event-action:${userId}:${event.id}`;
   const [pending, setPending] = useState<Attempt | null>(() => recover(storageKey));
   const [selection, setSelection] = useState<Outcome | ''>('');
@@ -61,6 +61,7 @@ export function EventControls({ event, userId, onChanged }: { event: MarketEvent
         setMessage(failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED'
           ? 'Сессия изменилась. Войдите в прежний аккаунт и повторите проверку.'
           : 'Результат действия неизвестен. Повторите проверку с теми же данными.');
+        if (failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED') onSessionChanged?.();
       } else {
         sessionStorage.removeItem(storageKey); setPending(null); setConfirm(null);
         setMessage(failure.code === 'INVALID_STATE' ? 'Статус события изменился. Данные обновлены.' :

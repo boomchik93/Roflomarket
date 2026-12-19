@@ -62,9 +62,11 @@ test('result is unavailable after the deadline and a finalized event has no cont
 
 test('a session mismatch retains the pending action', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { code: 'SESSION_CHANGED' } }, { status: 409 })));
-  render(<EventControls event={{ ...event, status: 'OPEN' }} userId="owner" onChanged={() => {}} />);
+  const onSessionChanged = vi.fn();
+  render(<EventControls event={{ ...event, status: 'OPEN' }} userId="owner" onChanged={() => {}} onSessionChanged={onSessionChanged} />);
   const user = userEvent.setup(); await user.click(screen.getByRole('button', { name: 'Закрыть торги' }));
   await user.click(screen.getByRole('button', { name: 'Закрыть торги' }));
   await screen.findByText(/Сессия изменилась/);
+  expect(onSessionChanged).toHaveBeenCalled();
   expect(sessionStorage.getItem('roflomarket:event-action:owner:event-1')).toBeTruthy();
 });
