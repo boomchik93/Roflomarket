@@ -24,8 +24,9 @@ test('N03 public events API on PostgreSQL', { skip: !process.env.DATABASE_URL },
   }
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const root = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/';
-  const post = (path: string, data: unknown, cookie = '', key: string = randomUUID()) =>
+  const post = (path: string, data: unknown, cookie = '', key: string = randomUUID(), expectedUser?: string) =>
     fetch(root + path, { method: 'POST', headers: { cookie, 'idempotency-key': key,
+      ...(expectedUser ? { 'x-expected-user-id': expectedUser } : {}),
       'content-type': 'application/json' }, body: JSON.stringify(data) });
   async function register(login: string) {
     const res = await post('auth/register', { login, password: 'testing123' });
@@ -53,7 +54,7 @@ test('N03 public events API on PostgreSQL', { skip: !process.env.DATABASE_URL },
   assert.deepEqual(first.quotes.YES.multiplier, { numerator: '1000', denominator: '500' });
   assert.deepEqual((await (await get('?q=SNOW')).json()).items, [first]);
   assert.equal((await post('events/' + id + '/buy',
-    { outcome: 'YES', amount: '125', expectedShares: '225' }, cookie)).status, 200);
+    { outcome: 'YES', amount: '125', expectedShares: '225' }, cookie, randomUUID(), creatorId)).status, 200);
   const updated = await detail();
   assert.deepEqual(updated.quotes.YES.unitPrice, { numerator: '625', denominator: '1025' });
   assert.deepEqual(updated.quotes.NO.multiplier, { numerator: '1025', denominator: '400' });
