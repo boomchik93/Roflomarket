@@ -48,6 +48,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("keyboard users can find the link to the current main content", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ user: null })));
+  const actor = userEvent.setup();
+  open("/login");
+  await screen.findByLabelText("Логин");
+  await actor.tab();
+  const link = screen.getByRole("link", { name: "Перейти к содержимому" });
+  expect(document.activeElement).toBe(link);
+  expect(link.getAttribute("href")).toBe("#main-content");
+  expect(screen.getByRole("main").id).toBe("main-content");
+});
+
 test("returning to a guest form keeps the entered login and password", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ user: null })).mockResolvedValueOnce(json({ user: null })));
   const actor = userEvent.setup();

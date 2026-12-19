@@ -13,7 +13,7 @@ type Session =
 
 function Home({ session }: { session: Session }) {
   return (
-    <main className="page-shell">
+    <main id="main-content" tabIndex={-1} className="page-shell">
       <div className="content-card">
         <p className="eyebrow">РОФЛ-МАРКЕТ</p>
         <h1>Лента событий</h1>
@@ -41,7 +41,7 @@ function Account({ session, showPrivateData, onSessionChanged }: {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (session.status !== "signed-in") return null;
   return (
-    <main className="page-shell">
+    <main id="main-content" tabIndex={-1} className="page-shell">
       <section className="content-card">
         <p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
         <h1>Привет, {session.user.login}!</h1>
@@ -136,6 +136,7 @@ export function App() {
   };
   return (
     <>
+      <a className="skip-link" href="#main-content">Перейти к содержимому</a>
       <header className="site-header">
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
@@ -165,11 +166,11 @@ export function App() {
         </p>
       )}
       {session.status === "loading" ? (
-        <main className="status-page">
+        <main id="main-content" tabIndex={-1} className="status-page">
           <p role="status">Проверяем сессию…</p>
         </main>
       ) : session.status === "unavailable" ? (
-        <main className="status-page">
+        <main id="main-content" tabIndex={-1} className="status-page">
           <p role="alert">Не удалось проверить сессию. Проверьте соединение.</p>
           <button
             className="primary-button"
@@ -224,7 +225,7 @@ export function App() {
           <Route
             path="*"
             element={
-              <main className="page-shell">
+              <main id="main-content" tabIndex={-1} className="page-shell">
                 <div className="content-card">
                   <h1>Страница не найдена</h1>
                   <Link to="/">Вернуться к ленте</Link>

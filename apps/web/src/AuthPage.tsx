@@ -160,7 +160,7 @@ export function AuthPage({
   }
 
   return (
-    <main className="auth-layout">
+    <main id="main-content" tabIndex={-1} className="auth-layout">
       <section className="auth-intro" aria-label="О проекте">
         <div>
           <p className="intro-label">ПРОГНОЗЫ ВМЕСТЕ С ДРУЗЬЯМИ</p>
