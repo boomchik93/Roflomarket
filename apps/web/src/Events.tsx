@@ -192,7 +192,7 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
     </>}
     <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => setAttempt(n => n+1)} />
     {detail && userId && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && result.state.creatorId === userId &&
-      <EventControls key={userId + ':' + result.state.id + ':' + result.state.status} event={result.state} userId={userId} onChanged={() => setAttempt(n => n + 1)} onSessionChanged={onSessionChanged} />}
+      <EventControls key={userId + ':' + result.state.id + ':' + result.state.status} event={result.state} userId={userId} onChanged={() => setAttempt(n => n + 1)} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged} />}
     {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
       userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
         initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}

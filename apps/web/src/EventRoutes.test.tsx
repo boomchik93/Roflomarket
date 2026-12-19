@@ -22,7 +22,59 @@ function open(path: string, respond: (url: string) => Response) {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.unstubAllGlobals();
+});
+
+test('session recheck preserves outcome and confirmation without executing it', async () => {
+  const account = { id: 'user-a', login: 'author001', balance: '1000' };
+  const awaiting = { ...event, creatorId: account.id, status: 'AWAITING_OUTCOME', quotes: null,
+    closedAt: '2026-01-01T10:00:00Z', resultDeadline: '2099-01-04T10:00:00Z' };
+  const fetcher = vi.fn(async (url: string) => url === '/api/auth/session' ? Response.json({ user: account }) : Response.json(awaiting));
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  await actor.click(await screen.findByLabelText('Нет'));
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect((await screen.findByLabelText('Нет') as HTMLInputElement).checked).toBe(true);
+  await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+  expect(screen.getByText(/Подтвердить исход «Нет»/)).toBeTruthy();
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByText(/Подтвердить исход «Нет»/)).toBeTruthy();
+  expect(fetcher.mock.calls.some(([url]) => url.endsWith('/resolve'))).toBe(false);
+});
+
+test.each(['resolve', 'cancel'] as const)('after %s the account shows refreshed balance', async action => {
+  const account = { id: 'user-a', login: 'author001', balance: '1000' };
+  let completed = false;
+  const awaiting = { ...event, creatorId: account.id, status: 'AWAITING_OUTCOME', quotes: null,
+    closedAt: '2026-01-01T10:00:00Z', resultDeadline: '2099-01-04T10:00:00Z' };
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: { ...account, balance: completed ? '1225' : '1000' } });
+    if (url.endsWith('/resolve') || url.endsWith('/cancel')) {
+      completed = true;
+      return Response.json({ ...awaiting, status: action === 'resolve' ? 'RESOLVED' : 'CANCELLED', outcome: action === 'resolve' ? 'YES' : null });
+    }
+    if (url === '/api/events/' + id) return Response.json(completed
+      ? { ...awaiting, status: action === 'resolve' ? 'RESOLVED' : 'CANCELLED', outcome: action === 'resolve' ? 'YES' : null } : awaiting);
+    if (url === '/api/me/pending-results') return Response.json({ userId: account.id, items: [] });
+    if (url.startsWith('/api/me/history')) return Response.json({ userId: account.id, items: [], nextCursor: null });
+    return Response.json({});
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  if (action === 'resolve') {
+    await actor.click(await screen.findByLabelText('Да'));
+    await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+    await actor.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
+  } else {
+    await actor.click(await screen.findByRole('button', { name: 'Отменить событие' }));
+    await actor.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  }
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2));
+  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  expect(await screen.findByText('1225')).toBeTruthy();
 });
 
 test('only the author sees the event management controls', async () => {

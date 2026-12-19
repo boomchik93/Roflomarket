@@ -70,3 +70,11 @@ test('a session mismatch retains the pending action', async () => {
   expect(onSessionChanged).toHaveBeenCalled();
   expect(sessionStorage.getItem('roflomarket:event-action:owner:event-1')).toBeTruthy();
 });
+
+test('a saved confirmation is isolated by account and cannot resolve after expiry', () => {
+  sessionStorage.setItem('roflomarket:event-action-draft:owner:event-1:AWAITING_OUTCOME', JSON.stringify({ selection: 'YES', confirm: 'resolve' }));
+  const { rerender } = render(<EventControls event={event} userId="another-user" onChanged={() => {}} />);
+  expect(screen.queryByText(/Подтвердить исход «Да»/)).toBeNull();
+  rerender(<EventControls key="owner" event={{ ...event, resultDeadline: '2000-01-01T00:00:00Z' }} userId="owner" onChanged={() => {}} />);
+  expect((screen.getByRole('button', { name: 'Подтвердить исход' }) as HTMLButtonElement).disabled).toBe(true);
+});
