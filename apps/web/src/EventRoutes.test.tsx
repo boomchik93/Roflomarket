@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
 
+vi.mock('./quoteStream', () => ({ watchQuotes: () => () => {} }));
+
 const id = '10000000-0000-0000-0000-000000000001';
 const quote = { unitPrice: { numerator: '500', denominator: '1000' },
   multiplier: { numerator: '1000', denominator: '500' } };

@@ -22,10 +22,10 @@ export function attachQuotes(server: Server, allowed: (req: IncomingMessage) => 
   });
   server.on('close', () => sockets.close());
 
-  return (eventId: string) => {
+  return (message: string) => {
     for (const client of sockets.clients) {
       if (client.bufferedAmount > 65536) client.terminate();
-      else if (client.readyState === WebSocket.OPEN) client.send(eventId);
+      else if (client.readyState === WebSocket.OPEN) client.send(message);
     }
   };
 }

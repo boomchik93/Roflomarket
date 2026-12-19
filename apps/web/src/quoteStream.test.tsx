@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { Events } from './Events';
 
 class Socket {
@@ -18,6 +18,45 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Socket.clients = [];
+});
+
+const cancelled = { id: 'abc', question: 'Снег?', resolutionCriteria: 'Прогноз',
+  closesAt: '2025-01-01T00:00:00Z', status: 'CANCELLED', quotes: null };
+
+test('a newly cancelled event enters an empty finished feed without losing the query', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  const query = '?filter=finished&q=snow&sort=late';
+  let items: typeof cancelled[] = [];
+  const get = vi.fn(async () => Response.json({ items, hasMore: false }));
+  vi.stubGlobal('fetch', get);
+  render(<MemoryRouter initialEntries={['/' + query]}><Events /></MemoryRouter>);
+  const socket = Socket.clients[0];
+  await act(async () => socket.onopen?.());
+  expect(screen.getByText(/Событий не найдено/)).toBeTruthy();
+  get.mockClear();
+  items = [cancelled];
+  await act(async () => socket.onmessage?.({ data: 'status:abc' }));
+  expect(get).toHaveBeenCalledWith('/api/events' + query, expect.anything());
+  expect(screen.getByText('Отменено')).toBeTruthy();
+});
+
+test('an awaiting detail refreshes only for its own status change', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  let status = 'AWAITING_OUTCOME';
+  const get = vi.fn(async () => Response.json({ ...cancelled, status }));
+  vi.stubGlobal('fetch', get);
+  render(<MemoryRouter initialEntries={['/events/abc']}>
+    <Routes><Route path="/events/:id" element={<Events />} /></Routes>
+  </MemoryRouter>);
+  const socket = Socket.clients[0];
+  await act(async () => socket.onopen?.());
+  expect(screen.getByText('Ожидает результата')).toBeTruthy();
+  get.mockClear();
+  socket.onmessage?.({ data: 'status:another' });
+  expect(get).not.toHaveBeenCalled();
+  status = 'CANCELLED';
+  await act(async () => socket.onmessage?.({ data: 'status:abc' }));
+  expect(screen.getByText('Отменено')).toBeTruthy();
 });
 
 test('refreshes visible prices and marks them stale until reconnection and a successful GET', async () => {

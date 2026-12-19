@@ -184,9 +184,10 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
     refresh.current = load;
     setLive('connecting');
     void load();
-    const stop = watchQuotes(id => {
+    const stop = watchQuotes((id, statusChanged) => {
       connected = true;
-      if (id && ids && !ids.has(id)) return;
+      // Status changes can move unseen events into a filtered or paginated feed.
+      if (id && ids && !ids.has(id) && (detail || !statusChanged)) return;
       void load();
     }, () => {
       connected = false;
@@ -197,7 +198,7 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
       clearTimeout(retry);
       stop();
     };
-  }, [path]);
+  }, [path, detail]);
   const loaded = result?.path === path && typeof result.state === 'object';
   useEffect(() => {
     if (loaded && !detail && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.();

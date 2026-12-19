@@ -1,4 +1,4 @@
-export function watchQuotes(refresh: (id?: string) => void, offline: () => void) {
+export function watchQuotes(refresh: (id?: string, statusChanged?: boolean) => void, offline: () => void) {
   const url = new URL('/api/quotes', window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let socket: WebSocket | undefined;
@@ -37,7 +37,9 @@ export function watchQuotes(refresh: (id?: string) => void, offline: () => void)
       current.onmessage = ({ data }) => {
         if (socket !== current) return;
         received();
-        if (data !== 'heartbeat') refresh(data);
+        if (typeof data !== 'string' || data === 'heartbeat') return;
+        if (data.startsWith('status:')) refresh(data.slice(7), true);
+        else refresh(data);
       };
       current.onerror = current.onclose = () => {
         if (socket === current) retry();

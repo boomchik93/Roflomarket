@@ -187,7 +187,7 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         const id = lifecycle[1].toLowerCase();
         const result = await transition(pool, user.id, id, action,
           await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement);
-        notify(id);
+        notifyStatus(id);
         return send(res, 200, result);
       }
       if (req.method === 'POST' && path === '/api/events') {
@@ -222,5 +222,6 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
     })().catch(e => error(res, e));
   });
   const notify = attachQuotes(server, originAllowed);
-  return server;
+  const notifyStatus = (id: string) => notify('status:' + id);
+  return Object.assign(server, { notifyStatus });
 }
