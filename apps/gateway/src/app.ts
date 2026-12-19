@@ -1,11 +1,11 @@
 import { getEvent, listEvents } from './events.js';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { HttpError } from './http-error.js';
 import { trade, listPositions } from './trades.js';
-import { attachQuotes } from './quotes.js';
+import { attachQuotes, MarketServer } from './quotes.js';
 import { listPendingResults, transition, type Settlement } from './lifecycle.js';
 import { listHistory } from './history.js';
 
@@ -101,7 +101,7 @@ function validateEvent(data: Data) {
   return { question: (data.question as string).trim(), resolutionCriteria: (data.resolutionCriteria as string).trim(), closesAt: date.toISOString() };
 }
 export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }), settlement?: Settlement) {
-  const server = createServer((req, res) => {
+  const server = new MarketServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const path = url.pathname;

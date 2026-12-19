@@ -23,6 +23,62 @@ afterEach(() => {
 const cancelled = { id: 'abc', question: 'Снег?', resolutionCriteria: 'Прогноз',
   closesAt: '2025-01-01T00:00:00Z', status: 'CANCELLED', quotes: null };
 
+function feed(id: string, numerator: string) {
+  const quote = { multiplier: { numerator, denominator: '1' } };
+  return Response.json({ items: [{
+    ...cancelled, id, question: id, status: 'OPEN', closesAt: '2099-01-01T00:00:00Z',
+    quotes: { YES: quote, NO: quote },
+  }], hasMore: false });
+}
+
+function delayedResponse() {
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  return { pending, release };
+}
+
+test('a trade for a card entering the page during GET triggers one fresh snapshot', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  const get = vi.fn(async () => feed('old', '2'));
+  vi.stubGlobal('fetch', get);
+  render(<MemoryRouter><Events /></MemoryRouter>);
+  const socket = Socket.clients[0];
+  await act(async () => socket.onopen?.());
+  const snapshot = delayedResponse(), fresh = delayedResponse();
+  get.mockClear().mockReturnValueOnce(snapshot.pending).mockReturnValueOnce(fresh.pending);
+  act(() => socket.onmessage?.({ data: 'status:old' }));
+  act(() => socket.onmessage?.({ data: 'incoming' }));
+  act(() => socket.onmessage?.({ data: 'incoming' }));
+  expect(get).toHaveBeenCalledTimes(1);
+  await act(async () => snapshot.release(feed('incoming', '3')));
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Последние известные котировки')).toBeTruthy();
+  await act(async () => fresh.release(feed('incoming', '4')));
+  expect(screen.getAllByText('×4,00')).toHaveLength(2);
+  expect(screen.getByText('Текущие котировки')).toBeTruthy();
+});
+
+test('visible quotes become stale before GET finishes and stay stale through queued updates', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  const get = vi.fn(async () => feed('abc', '2'));
+  vi.stubGlobal('fetch', get);
+  render(<MemoryRouter><Events /></MemoryRouter>);
+  const socket = Socket.clients[0];
+  await act(async () => socket.onopen?.());
+  const first = delayedResponse(), second = delayedResponse();
+  get.mockClear().mockReturnValueOnce(first.pending).mockReturnValueOnce(second.pending);
+  act(() => socket.onmessage?.({ data: 'abc' }));
+  expect(screen.getByText('Последние известные котировки')).toBeTruthy();
+  expect(screen.queryByText('Текущие котировки')).toBeNull();
+  act(() => socket.onmessage?.({ data: 'abc' }));
+  await act(async () => first.release(feed('abc', '3')));
+  expect(screen.queryByText('Текущие котировки')).toBeNull();
+  act(() => socket.onmessage?.({ data: 'unrelated' }));
+  await act(async () => second.release(feed('abc', '4')));
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(screen.getByText('Текущие котировки')).toBeTruthy();
+});
+
 test('a newly cancelled event enters an empty finished feed without losing the query', async () => {
   vi.stubGlobal('WebSocket', Socket);
   const query = '?filter=finished&q=snow&sort=late';

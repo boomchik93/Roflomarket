@@ -152,13 +152,14 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
   const feed = params.size ? '?' + params : '';
   const path = detail ? '/events/' + encodeURIComponent(id) : '/events' + feed;
   const refresh = useRef<() => void>(() => {});
-  const [live, setLive] = useState<'connecting' | 'offline' | 'current' | 'failed'>('connecting');
+  const [live, setLive] = useState<'connecting' | 'offline' | 'current' | 'refreshing' | 'failed'>('connecting');
   const [result, setResult] = useState<{ path: string; state: State }>();
   useEffect(() => {
     const controller = new AbortController();
     let connected = false;
     let running = false;
     let queued = false;
+    const unseenTrades = new Set<string>();
     let ids: Set<string> | undefined;
     let retry: ReturnType<typeof setTimeout>;
     async function load() {
@@ -176,9 +177,15 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
       } else {
         ids = typeof state === 'string' ? undefined :
           new Set(('items' in state ? state.items : [state]).map(item => item.id));
+        // The GET snapshot may predate a trade for a card entering this page.
+        if (ids && [...ids].some(id => unseenTrades.has(id))) {
+          queued = true;
+          if (connected) setLive('refreshing');
+        }
         setResult({ path, state });
         if (connected && !queued) setLive('current');
       }
+      unseenTrades.clear();
       if (queued) { queued = false; void load(); }
     }
     refresh.current = load;
@@ -187,7 +194,14 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
     const stop = watchQuotes((id, statusChanged) => {
       connected = true;
       // Status changes can move unseen events into a filtered or paginated feed.
-      if (id && ids && !ids.has(id) && (detail || !statusChanged)) return;
+      if (id && ids && !ids.has(id)) {
+        if (detail) return;
+        if (!statusChanged) {
+          if (running) unseenTrades.add(id);
+          return;
+        }
+      }
+      if (id) setLive('refreshing');
       void load();
     }, () => {
       connected = false;
@@ -232,6 +246,7 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
       </form>
     </>}
     {live !== 'current' && <p role="status">{live === 'connecting' ? 'Подключаем обновления котировок…'
+      : live === 'refreshing' ? 'Обновляем котировки…'
       : live === 'offline' ? 'Связь потеряна. Котировки могут устареть. Восстанавливаем соединение…'
       : 'Не удалось обновить котировки. Повторяем запрос…'}</p>}
     <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => refresh.current()} stale={live !== 'current'} />

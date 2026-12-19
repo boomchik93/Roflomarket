@@ -10,7 +10,6 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const server = createApp(pool);
 let busy = false;
 async function runDue() {
-  if (busy) return;
   busy = true;
   try {
     const result = await processDueEvents(pool, undefined, server.notifyStatus);
@@ -19,6 +18,19 @@ async function runDue() {
     console.error('Event processing failed', error instanceof Error ? error.message : 'unknown error');
   } finally { busy = false; }
 }
-void runDue();
-setInterval(() => { void runDue(); }, 30_000).unref();
+let worker = runDue();
+const timer = setInterval(() => {
+  if (!busy) worker = runDue();
+}, 30_000).unref();
 server.listen(port, () => console.log(`Gateway listening on http://localhost:${port}`));
+
+function shutdown() {
+  if (!server.listening) return;
+  clearInterval(timer);
+  server.close(async () => {
+    await worker;
+    await pool.end();
+  });
+}
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
