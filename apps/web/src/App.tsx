@@ -174,6 +174,7 @@ export function App() {
         </main>
       ) : (
         <Routes>
+          <Route path="/" element={<Events guest={session.status === "guest"} />} />
           <Route
   path="/events/new"
   element={
