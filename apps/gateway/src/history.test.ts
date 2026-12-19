@@ -65,7 +65,8 @@ test('history is private and paginates without losing equal timestamps', { skip:
   const beforeAll = Buffer.from(JSON.stringify({ time: '2000-01-01T00:00:00.000000Z', id: randomUUID() })).toString('base64url');
   assert.deepEqual((await (await read(a.cookie, '?cursor=' + beforeAll)).json()).items, []);
   const post = (path: string, data: unknown, key: string) => fetch(root + path, {
-    method: 'POST', headers: { cookie: a.cookie, 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(data),
+    method: 'POST', headers: { cookie: a.cookie, 'content-type': 'application/json',
+      'idempotency-key': key, 'x-expected-user-id': a.user.id }, body: JSON.stringify(data),
   });
   const eventResponse = await post('/events', { question: 'Проверка события?', resolutionCriteria: 'По результату', closesAt: '2099-01-01T00:00:00Z' }, 'event');
   assert.equal(eventResponse.status, 201);
