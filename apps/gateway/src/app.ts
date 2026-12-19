@@ -7,6 +7,7 @@ import { HttpError } from './http-error.js';
 import { trade, listPositions } from './trades.js';
 import { listPendingResults, transition, type Settlement } from './lifecycle.js';
 import { listHistory } from './history.js';
+import { serveWeb } from './web.js';
 
 const scrypt = promisify(callbackScrypt);
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -105,6 +106,7 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       const url = new URL(req.url ?? '/', 'http://localhost');
       const path = url.pathname;
       if (req.method === 'GET' && path === '/health') return send(res, 200, { status: 'ok' });
+      if (process.env.WEB_DIST_DIR && await serveWeb(req, res, path, process.env.WEB_DIST_DIR)) return;
       if (req.method === 'POST' && !originAllowed(req)) throw new HttpError(403, 'ORIGIN_FORBIDDEN');
       if (req.method === 'GET' && path === '/api/auth/session') return send(res, 200, { user: await getUser(pool, req) });
       if (req.method === 'POST' && path === '/api/auth/logout') {
