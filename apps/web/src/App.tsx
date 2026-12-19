@@ -23,22 +23,27 @@ function Account({ session, showPrivateData, onSessionChanged }: {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (session.status !== "signed-in") return null;
   return (
-    <main id="main-content" tabIndex={-1} className="page-shell">
-      <section className="content-card">
-        <p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
-        <h1>Привет, {session.user.login}!</h1>
+    <main id="main-content" tabIndex={-1} className="page-shell account-page">
+      <section className="account-profile" aria-label="Профиль">
+        <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
+        <div className="account-identity">
+          <h1>{session.user.login}</h1>
+          <p>Участник Рофл-маркета</p>
+        </div>
+        <Link className="account-back" to="/">Назад к ленте</Link>
+      </section>
+      <section className="account-balance" aria-label="Доступный баланс">
+        <p className="balance">{session.user.balance} <span>тугриков</span></p>
         <p>Доступный баланс</p>
-        <p className="balance">
-          {session.user.balance} <span>тугриков</span>
-        </p>
+      </section>
+      <div className="account-activity">
         {showPrivateData && (
           <>
             <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
             <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
           </>
         )}
-        <Link to="/">Вернуться к ленте</Link>
-      </section>
+      </div>
     </main>
   );
 }

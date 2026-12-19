@@ -79,7 +79,7 @@ test("a lost login response checks the session and restores a confirmed login", 
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
   await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
   await actor.click(screen.getByRole("button", { name: "Войти" }));
-  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
   expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/auth/session", "/api/auth/login", "/api/auth/session"]);
 });
 
@@ -91,7 +91,7 @@ test("a lost login response does not claim success when session is unavailable",
   await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
   await actor.click(screen.getByRole("button", { name: "Войти" }));
   expect(await screen.findByText(/Не удалось подтвердить вход/)).toBeTruthy();
-  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
 });
 
 test("a guest is sent to login and returns to a protected page after a successful login", async () => {
@@ -105,7 +105,7 @@ test("a guest is sent to login and returns to a protected page after a successfu
   await actor.type(await screen.findByLabelText("Логин"), "  polina_2026  ");
   await actor.type(screen.getByLabelText("Пароль"), "test pass 2026");
   await actor.click(screen.getByRole("button", { name: "Войти" }));
-  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
   expect(screen.getByText("История операций")).toBeTruthy();
   expect(screen.getByText("Ожидающие результаты")).toBeTruthy();
   expect(screen.getByText("1000")).toBeTruthy();
@@ -146,7 +146,7 @@ test("notifies other interface components before and after a login request", asy
     await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
     await actor.type(screen.getByLabelText("Пароль"), "correct_pass");
     await actor.click(screen.getByRole("button", { name: "Войти" }));
-    await screen.findByText("Привет, polina_2026!");
+    await screen.findByRole("heading", { name: "polina_2026" });
     expect(steps).toEqual(["auth changed", "login request", "auth changed"]);
   } finally {
     window.removeEventListener("roflomarket:auth-changed", onChange);
@@ -198,7 +198,7 @@ test("a lost registration response never triggers automatic registration again",
     fetchMock.mock.calls.filter((call) => call[0] === "/api/auth/register"),
   ).toHaveLength(1);
   await actor.click(screen.getByRole("button", { name: "Попробовать войти" }));
-  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
   expect(
     fetchMock.mock.calls.filter((call) => call[0] === "/api/auth/register"),
   ).toHaveLength(1);
@@ -221,7 +221,7 @@ test("a different active session does not get mistaken for a successful registra
   expect(
     await screen.findByText(/Сейчас выполнен вход как other_user/),
   ).toBeTruthy();
-  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
   expect(
     screen.getByRole("button", { name: "Продолжить как other_user" }),
   ).toBeTruthy();
@@ -249,10 +249,10 @@ test("logout clears the authenticated view only after the server confirms it", a
   vi.stubGlobal("fetch", fetchMock);
   const actor = userEvent.setup();
   open("/account");
-  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
   await actor.click(screen.getByRole("button", { name: "Выйти" }));
   await waitFor(() =>
-    expect(screen.queryByText("Привет, polina_2026!")).toBeNull(),
+    expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull(),
   );
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
   expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/logout");
@@ -267,10 +267,10 @@ test("logout failure checks the session before preserving the account", async ()
   vi.stubGlobal("fetch", fetchMock);
   const actor = userEvent.setup();
   open("/account");
-  expect(await screen.findByText("Привет, polina_2026!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
   await actor.click(screen.getByRole("button", { name: "Выйти" }));
   expect(await screen.findByText(/Не удалось подтвердить выход/)).toBeTruthy();
-  expect(screen.getByText("Привет, polina_2026!")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "polina_2026" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Выйти" })).toBeTruthy();
 });
 
@@ -281,10 +281,10 @@ test("a lost logout response shows the guest when the server ended the session",
     .mockResolvedValueOnce(json({ user: null })));
   const actor = userEvent.setup();
   open("/account");
-  await screen.findByText("Привет, polina_2026!");
+  await screen.findByRole("heading", { name: "polina_2026" });
   await actor.click(screen.getByRole("button", { name: "Выйти" }));
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
-  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
 });
 
 test("a failed session check after logout does not show stale account data", async () => {
@@ -294,10 +294,10 @@ test("a failed session check after logout does not show stale account data", asy
     .mockRejectedValueOnce(new TypeError("offline")));
   const actor = userEvent.setup();
   open("/account");
-  await screen.findByText("Привет, polina_2026!");
+  await screen.findByRole("heading", { name: "polina_2026" });
   await actor.click(screen.getByRole("button", { name: "Выйти" }));
   expect(await screen.findByText(/Не удалось проверить сессию/)).toBeTruthy();
-  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
 });
 
 test("another tab changing account clears the old view and reloads the session", async () => {
@@ -312,12 +312,12 @@ test("another tab changing account clears the old view and reloads the session",
   let current = user;
   vi.stubGlobal("fetch", vi.fn(async () => json({ user: current })));
   open("/account");
-  await screen.findByText("Привет, polina_2026!");
+  await screen.findByRole("heading", { name: "polina_2026" });
   await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: { id: "auth-1", phase: "start", senderId: "other-tab" } })));
-  expect(screen.queryByText("Привет, polina_2026!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
   current = other;
   await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: { id: "auth-1", phase: "end", senderId: "other-tab" } })));
-  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "other_user" })).toBeTruthy();
   expect(screen.getByText("1500")).toBeTruthy();
 });
 
@@ -331,10 +331,10 @@ test("an older session response cannot replace a newer account", async () => {
     .mockResolvedValueOnce(json({ user: other }));
   vi.stubGlobal("fetch", fetchMock);
   open("/account");
-  await screen.findByText("Привет, polina_2026!");
+  await screen.findByRole("heading", { name: "polina_2026" });
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   await act(async () => { window.dispatchEvent(new Event('focus')); });
-  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "other_user" })).toBeTruthy();
   await act(async () => { resolveOld(json({ user })); });
-  expect(screen.getByText("Привет, other_user!")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "other_user" })).toBeTruthy();
 });

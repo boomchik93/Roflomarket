@@ -99,7 +99,7 @@ test("never displays the new session's history and notifications in the previous
   }));
 
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
   expect(screen.getByText("1000")).toBeTruthy();
 
   await act(async () => releasePrivateData());
@@ -108,7 +108,7 @@ test("never displays the new session's history and notifications in the previous
   expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
 
   await act(async () => releaseSession());
-  expect(await screen.findByText("Привет, other_user!")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "other_user" })).toBeTruthy();
   expect(screen.getByText("800")).toBeTruthy();
   expect(await screen.findByText("Операция нового аккаунта")).toBeTruthy();
   expect(await screen.findByText("Уведомление нового аккаунта", { exact: false })).toBeTruthy();
@@ -119,13 +119,13 @@ test("checks the server again when a remote tab closes without sending end", asy
   let current: typeof user | null = user;
   mockSession(() => current);
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
   vi.useFakeTimers();
 
   await remote("start");
   expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
   await act(async () => window.dispatchEvent(new Event("focus")));
-  expect(screen.queryByText("Привет, test_user!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "test_user" })).toBeNull();
 
   current = null;
   await act(async () => vi.advanceTimersByTimeAsync(remoteAuthenticationTimeout));
@@ -148,7 +148,7 @@ test("keeps the previous account hidden past the timeout while another tab is si
   expect(query).toHaveBeenCalled();
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
-  expect(screen.queryByText("Привет, test_user!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "test_user" })).toBeNull();
   expect(screen.queryByText("История операций")).toBeNull();
 
   current = null;
@@ -165,7 +165,7 @@ test("reconciles the session when the other tab's lock disappears without an end
   });
   mockSession(() => current);
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
   vi.useFakeTimers();
 
   await remote("start");
@@ -184,7 +184,7 @@ test("extends the wait while a browser without Web Locks still reports the remot
   let current: typeof user | null = user;
   mockSession(() => current);
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
   vi.useFakeTimers();
 
   await remote("start");
@@ -204,12 +204,12 @@ test("a new tab reconciles its session on end even if it missed start", async ()
   let current: typeof user | null = user;
   mockSession(() => current);
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
 
   current = null;
   await remote("end");
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
-  expect(screen.queryByText("Привет, test_user!")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "test_user" })).toBeNull();
 });
 
 test("an unmatched end does not finish another remote operation", async () => {
@@ -217,7 +217,7 @@ test("an unmatched end does not finish another remote operation", async () => {
   let current: typeof user | null = user;
   const fetchMock = mockSession(() => current);
   open("/account");
-  await screen.findByText("Привет, test_user!");
+  await screen.findByRole("heading", { name: "test_user" });
   await remote("start");
   fetchMock.mockClear();
 
