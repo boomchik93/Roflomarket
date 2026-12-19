@@ -38,6 +38,10 @@ function json(data: unknown, status = 200) {
     headers: { "Content-Type": "application/json" },
   });
 }
+function stubAuthFetch(fetchMock: (path: string, options?: RequestInit) => Promise<Response>) {
+  vi.stubGlobal("fetch", (path: string, options?: RequestInit) =>
+    path === "/api/me/positions?include=question" ? Promise.resolve(json({ items: [] })) : fetchMock(path, options));
+}
 function open(path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
@@ -51,7 +55,7 @@ afterEach(() => {
 });
 
 test("keyboard users can find the link to the current main content", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ user: null })));
+  stubAuthFetch(vi.fn().mockResolvedValue(json({ user: null })));
   const actor = userEvent.setup();
   open("/login");
   await screen.findByLabelText("Логин");
@@ -63,7 +67,7 @@ test("keyboard users can find the link to the current main content", async () =>
 });
 
 test("returning to a guest form keeps the entered login and password", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ user: null })).mockResolvedValueOnce(json({ user: null })));
+  stubAuthFetch(vi.fn().mockResolvedValueOnce(json({ user: null })).mockResolvedValueOnce(json({ user: null })));
   const actor = userEvent.setup();
   open("/login");
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
@@ -75,18 +79,19 @@ test("returning to a guest form keeps the entered login and password", async () 
 
 test("a lost login response checks the session and restores a confirmed login", async () => {
   const fetchMock = vi.fn().mockResolvedValueOnce(json({ user: null })).mockRejectedValueOnce(new TypeError("network")).mockResolvedValueOnce(json({ user }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/login");
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
   await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
   await actor.click(screen.getByRole("button", { name: "Войти" }));
   expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
-  expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/auth/session", "/api/auth/login", "/api/auth/session"]);
+  expect(fetchMock.mock.calls.map((call) => call[0]).filter(path => path.startsWith("/api/auth/")))
+    .toEqual(["/api/auth/session", "/api/auth/login", "/api/auth/session"]);
 });
 
 test("a lost login response does not claim success when session is unavailable", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(json({ user: null })).mockRejectedValueOnce(new TypeError("network")).mockRejectedValueOnce(new TypeError("offline")));
+  stubAuthFetch(vi.fn().mockResolvedValueOnce(json({ user: null })).mockRejectedValueOnce(new TypeError("network")).mockRejectedValueOnce(new TypeError("offline")));
   const actor = userEvent.setup();
   open("/login");
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
@@ -101,7 +106,7 @@ test("a guest is sent to login and returns to a protected page after a successfu
     .fn()
     .mockResolvedValueOnce(json({ user: null }))
     .mockResolvedValueOnce(json({ user }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/account");
   await actor.type(await screen.findByLabelText("Логин"), "  polina_2026  ");
@@ -135,7 +140,7 @@ test("notifies other interface components before and after a login request", asy
   const steps: string[] = [];
   const onChange = () => steps.push("auth changed");
   window.addEventListener("roflomarket:auth-changed", onChange);
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+  stubAuthFetch(vi.fn(async (url: string) => {
     if (url === "/api/auth/session") return json({ user: null });
     if (url === "/api/auth/login") {
       steps.push("login request");
@@ -163,7 +168,7 @@ test("invalid input and wrong credentials are shown without losing the input", a
     .mockResolvedValueOnce(
       json({ error: { code: "INVALID_CREDENTIALS" } }, 401),
     );
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/login");
   await actor.click(await screen.findByRole("button", { name: "Войти" }));
@@ -188,7 +193,7 @@ test("a lost registration response never triggers automatic registration again",
     .mockRejectedValueOnce(new TypeError("network"))
     .mockResolvedValueOnce(json({ user: null }))
     .mockResolvedValueOnce(json({ user }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/register");
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
@@ -215,7 +220,7 @@ test("a different active session does not get mistaken for a successful registra
     .mockResolvedValueOnce(json({ user: null }))
     .mockRejectedValueOnce(new TypeError("network"))
     .mockResolvedValueOnce(json({ user: other }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/register");
   await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
@@ -235,7 +240,7 @@ test("a session check failure remains an error rather than showing the guest scr
     .fn()
     .mockRejectedValueOnce(new TypeError("offline"))
     .mockResolvedValueOnce(json({ user: null }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/login");
   expect(await screen.findByText(/Не удалось проверить сессию/)).toBeTruthy();
@@ -249,7 +254,7 @@ test("logout clears the authenticated view only after the server confirms it", a
     .fn()
     .mockResolvedValueOnce(json({ user }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/account");
   expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
@@ -267,7 +272,7 @@ test("logout failure checks the session before preserving the account", async ()
     .mockResolvedValueOnce(json({ user }))
     .mockRejectedValueOnce(new TypeError("offline"))
     .mockResolvedValueOnce(json({ user }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   const actor = userEvent.setup();
   open("/account");
   expect(await screen.findByRole("heading", { name: "polina_2026" })).toBeTruthy();
@@ -278,7 +283,7 @@ test("logout failure checks the session before preserving the account", async ()
 });
 
 test("a lost logout response shows the guest when the server ended the session", async () => {
-  vi.stubGlobal("fetch", vi.fn()
+  stubAuthFetch(vi.fn()
     .mockResolvedValueOnce(json({ user }))
     .mockRejectedValueOnce(new TypeError("lost response"))
     .mockResolvedValueOnce(json({ user: null })));
@@ -291,7 +296,7 @@ test("a lost logout response shows the guest when the server ended the session",
 });
 
 test("a failed session check after logout does not show stale account data", async () => {
-  vi.stubGlobal("fetch", vi.fn()
+  stubAuthFetch(vi.fn()
     .mockResolvedValueOnce(json({ user }))
     .mockRejectedValueOnce(new TypeError("lost response"))
     .mockRejectedValueOnce(new TypeError("offline")));
@@ -313,7 +318,7 @@ test("another tab changing account clears the old view and reloads the session",
   vi.stubGlobal("BroadcastChannel", FakeChannel);
   const other = { id: "user-2", login: "other_user", balance: "1500" };
   let current = user;
-  vi.stubGlobal("fetch", vi.fn(async () => json({ user: current })));
+  stubAuthFetch(vi.fn(async () => json({ user: current })));
   open("/account");
   await screen.findByRole("heading", { name: "polina_2026" });
   await act(async () => channels[0].onmessage?.(new MessageEvent("message", { data: { id: "auth-1", phase: "start", senderId: "other-tab" } })));
@@ -332,7 +337,7 @@ test("an older session response cannot replace a newer account", async () => {
     .mockResolvedValueOnce(json({ user }))
     .mockReturnValueOnce(old)
     .mockResolvedValueOnce(json({ user: other }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubAuthFetch(fetchMock);
   open("/account");
   await screen.findByRole("heading", { name: "polina_2026" });
   await act(async () => { window.dispatchEvent(new Event('focus')); });
@@ -340,4 +345,46 @@ test("an older session response cannot replace a newer account", async () => {
   expect(await screen.findByRole("heading", { name: "other_user" })).toBeTruthy();
   await act(async () => { resolveOld(json({ user })); });
   expect(screen.getByRole("heading", { name: "other_user" })).toBeTruthy();
+});
+
+test("the account reloads its balance and positions and links to the event", async () => {
+  let balance = "1000";
+  let shares: string | null = null;
+  const fetchMock = vi.fn(async (path: string) => {
+    if (path === "/api/auth/session") return json({ user: { ...user, balance } });
+    if (path === "/api/me/positions?include=question") return json({
+      items: shares ? [{ eventId: "event-1", question: "Будет ли снег?", outcome: "YES", shares }] : [],
+    });
+    throw new Error("Unexpected request");
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  open("/account");
+  expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
+  expect(screen.getByLabelText("Доступный баланс").textContent).toContain("1000");
+
+  cleanup();
+  balance = "875";
+  shares = "225";
+  open("/account");
+  expect((await screen.findByRole("link", { name: "Будет ли снег?" })).getAttribute("href"))
+    .toBe("/events/event-1");
+  expect(screen.getByText("225")).toBeTruthy();
+  expect(screen.getByLabelText("Доступный баланс").textContent).toContain("875");
+});
+
+test("a positions error leaves the wallet visible and can be retried", async () => {
+  let available = false;
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/api/auth/session") return json({ user });
+    if (path === "/api/me/positions?include=question") return available
+      ? json({ items: [] })
+      : json({ error: { code: "REQUEST_FAILED" } }, 503);
+    throw new Error("Unexpected request");
+  }));
+  open("/account");
+  expect(await screen.findByText("Не удалось загрузить позиции.")).toBeTruthy();
+  expect(screen.getByLabelText("Доступный баланс").textContent).toContain("1000");
+  available = true;
+  await userEvent.setup().click(screen.getByRole("button", { name: "Повторить загрузку позиций" }));
+  expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
 });

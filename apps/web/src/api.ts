@@ -118,3 +118,26 @@ export async function createEvent(event: NewEvent, key: string, userId: string):
     throw new ApiError('INVALID_RESPONSE', undefined, true);
   return result.id;
 }
+
+
+export type Position = { eventId: string; question: string; outcome: 'YES' | 'NO'; shares: string };
+
+function isPosition(value: unknown): value is Position {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Partial<Position>;
+  return typeof item.eventId === 'string' && typeof item.question === 'string' &&
+    (item.outcome === 'YES' || item.outcome === 'NO') &&
+    typeof item.shares === 'string' && /^[1-9]\d*$/.test(item.shares);
+}
+
+export async function getPositions(accountId: string, signal: AbortSignal): Promise<Position[]> {
+  const result = await request('/me/positions?include=question', {
+    signal,
+    headers: { 'X-Expected-User-Id': accountId },
+  });
+  if (typeof result !== 'object' || result === null || !('items' in result) ||
+    !Array.isArray(result.items) || !result.items.every(isPosition)) {
+    throw new ApiError('INVALID_RESPONSE', undefined, true);
+  }
+  return result.items;
+}
