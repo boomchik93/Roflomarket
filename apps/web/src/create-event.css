@@ -1,0 +1,7 @@
+.create-event { max-width: 720px; margin: auto; }
+.create-event form { display: grid; gap: 20px; }
+.create-event .field { display: grid; gap: 8px; }
+.create-event textarea, .create-event input { width: 100%; padding: 13px; border: 1px solid var(--color-border); border-radius: 10px; font: inherit; color: inherit; background: white; }
+.create-event textarea { min-height: 100px; resize: vertical; }
+.create-event [aria-invalid="true"] { border-color: var(--color-error); }
+.create-event .field p { margin: 0; font-size: 14px; }

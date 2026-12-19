@@ -141,6 +141,7 @@ export function Events({ guest = false }: { guest?: boolean }) {
       <div className="feed-heading">
         <h1>Лента событий</h1>
         {guest && <Link to="/register">Создать аккаунт</Link>}
+        {!guest && <Link to="/events/new">Создать событие</Link>}
       </div>
       <form key={feed} role="search" onSubmit={event => {
         event.preventDefault();

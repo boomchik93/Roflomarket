@@ -7,6 +7,7 @@ import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import "./styles.css";
 import { Events } from "./Events";
+import { CreateEvent } from "./CreateEvent";
 
 type Session =
   | { status: "loading" | "unavailable" | "guest" }
@@ -163,6 +164,9 @@ export function App() {
       ) : (
         <Routes>
           <Route path="/" element={<Events guest={session.status === "guest"} />} />
+          <Route path="/events/new" element={session.status === "signed-in" && !logoutBusy
+            ? <CreateEvent key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} />
+            : <Navigate to="/login" state={{ from: '/events/new' }} replace />} />
           <Route path="/events/:id" element={<Events />} />
           <Route
             path="/account"
