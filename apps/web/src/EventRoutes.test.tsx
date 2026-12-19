@@ -25,6 +25,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('only the author sees the event management controls', async () => {
+  const account = { id: 'user-a', login: 'example01', balance: '1000' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/session'
+    ? Response.json({ user: account }) : Response.json({ ...event, creatorId: 'user-b' })));
+  const view = render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  await screen.findByText(event.resolutionCriteria);
+  expect(screen.queryByText('Управление событием')).toBeNull();
+  view.unmount();
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/auth/session'
+    ? Response.json({ user: account }) : Response.json({ ...event, creatorId: 'user-a' })));
+  render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  expect(await screen.findByText('Управление событием')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Закрыть торги' })).toBeTruthy();
+});
+
 test('filter menu applies the selected status', async () => {
   const actor = userEvent.setup();
   const request = open('/', () => Response.json({ items: [], hasMore: false }));
