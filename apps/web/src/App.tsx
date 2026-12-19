@@ -65,6 +65,16 @@ export function App() {
   const reconcileSession = useCallback(() => {
     if (!pendingAuth.current) void refreshSession();
   }, [refreshSession]);
+  const refreshAfterTrade = useCallback(async () => {
+    const version = ++sessionVersion.current;
+    try {
+      const user = await getSession();
+      if (version === sessionVersion.current)
+        setSession(user ? { status: "signed-in", user } : { status: "guest" });
+    } catch {
+      if (version === sessionVersion.current) setSession({ status: "unavailable" });
+    }
+  }, []);
   useEffect(() => {
     const unsubscribe = subscribeToAuthenticationChanges(({ phase, source, pending }) => {
       pendingAuth.current = pending;
@@ -164,7 +174,7 @@ export function App() {
       ) : (
         <Routes>
           <Route path="/" element={<Events guest={session.status === "guest"} />} />
-          <Route path="/events/:id" element={<Events />} />
+          <Route path="/events/:id" element={<Events userId={session.status === "signed-in" && !logoutBusy ? session.user.id : undefined} onTradeExecuted={() => void refreshAfterTrade()} />} />
           <Route
             path="/account"
             element={

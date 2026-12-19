@@ -62,3 +62,26 @@ test('a different event returned for a direct link is never shown', async () => 
   expect(await screen.findByRole('button', { name: 'Повторить' })).toBeTruthy();
   expect(screen.queryByText(event.question)).toBeNull();
 });
+
+test('selected NO is passed to the trade and confirmed execution refreshes event and session', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  const tradeQuote = { eventId: id, side: 'BUY', outcome: 'NO', amount: '125', shares: '225',
+    unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' },
+    payout: '225', profit: '100', zeroProfit: false };
+  const fetcher = vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: account });
+    if (url.endsWith('/quote')) return Response.json(tradeQuote);
+    if (url.endsWith('/buy')) return Response.json({ ...tradeQuote, id: 'trade', balance: '875', position: '225' });
+    return Response.json(event);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=NO']}><App /></MemoryRouter>);
+  expect((await screen.findByRole('button', { name: 'Нет' })).getAttribute('aria-pressed')).toBe('true');
+  await actor.type(screen.getByLabelText('Сумма в тугриках'), '125');
+  await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
+  await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
+  await screen.findByText('Покупка выполнена');
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/events/' + id).length).toBeGreaterThanOrEqual(2);
+  expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2);
+});

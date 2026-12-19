@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { execute, matchesQuote, positive, preview, type Order, type Quote, type Receipt } from "./trades";
 import "./TradeForm.css";
@@ -6,6 +6,7 @@ import "./TradeForm.css";
 type Props = {
   eventId: string;
   userId: string;
+  initialOutcome?: "YES" | "NO";
   closed?: boolean;
   onExecuted?: (receipt: Receipt) => void;
 };
@@ -64,10 +65,10 @@ export function TradeForm(props: Props) {
   return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props & { storageKey: string }) {
+function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
   const [pending, setPending] = useState(() => restore(storageKey, eventId));
   const [order, setOrder] = useState<Order>(pending?.order ?? {
-    eventId, outcome: "YES", side: "BUY", quantity: "",
+    eventId, outcome: initialOutcome, side: "BUY", quantity: "",
   });
   const [quote, setQuote] = useState<Quote | null>(pending?.quote ?? null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -75,6 +76,17 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props 
   const [error, setError] = useState("");
   const buy = order.side === "BUY";
   const zero = quote?.side === "SELL" && quote.zeroProceeds;
+  const previousOutcome = useRef(initialOutcome);
+  useEffect(() => {
+    if (previousOutcome.current !== initialOutcome) {
+      previousOutcome.current = initialOutcome;
+      if (!pending && !busy) {
+        setOrder(current => ({ ...current, outcome: initialOutcome, quantity: "" }));
+        setQuote(null);
+        setError("");
+      }
+    }
+  }, [initialOutcome, pending, busy]);
 
   function edit(change: Partial<Order>) {
     setOrder({ ...order, ...change });

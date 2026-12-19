@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { TradeForm } from './TradeForm';
 import './events.css';
 
 type Side = 'YES' | 'NO';
@@ -107,9 +108,9 @@ export function EventView({ state, search, retry }: { state: State; search: stri
   </>;
 }
 
-export function Events({ guest = false }: { guest?: boolean }) {
+export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boolean; userId?: string; onTradeExecuted?: () => void }) {
   const { id } = useParams();
-  const { search, hash } = useLocation();
+  const { search, hash, pathname } = useLocation();
   const navigate = useNavigate();
   const detail = id !== undefined;
   const params = new URLSearchParams(search);
@@ -123,7 +124,7 @@ export function Events({ guest = false }: { guest?: boolean }) {
     const update = (state: State) => {
       if (!controller.signal.aborted) setResult({ path, state });
     };
-    update('loading');
+    setResult(current => current?.path === path ? current : { path, state: 'loading' });
     fetchEvents(path, controller.signal).then(update).catch(() => update('error'));
     return () => controller.abort();
   }, [path, attempt]);
@@ -160,5 +161,11 @@ export function Events({ guest = false }: { guest?: boolean }) {
       </form>
     </>}
     <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => setAttempt(n => n+1)} />
+    {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
+      userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
+        initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}
+        onExecuted={() => { setAttempt(n => n + 1); onTradeExecuted?.(); }} />
+        : result.state.status === 'OPEN' && <p><Link to="/login" state={{ from: pathname + search }}>Войдите, чтобы торговать</Link></p>
+    )}
   </main>;
 }
