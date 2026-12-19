@@ -45,21 +45,22 @@ export function matchesQuote(data: unknown, order: Order): data is Quote {
     : q.shares === order.quantity && natural(q.amount) && q.zeroProceeds === (q.amount === "0");
 }
 
-export async function preview(order: Order): Promise<Quote> {
+export async function preview(order: Order, userId: string): Promise<Quote> {
   const { eventId, side, outcome, quantity } = order;
   const data = await request(`/events/${encodeURIComponent(eventId)}/quote`, {
     method: "POST",
+    headers: { "X-Expected-User-Id": userId },
     body: JSON.stringify({ side, outcome, [side === "BUY" ? "amount" : "shares"]: quantity }),
   });
   if (!matchesQuote(data, order)) throw new ApiError("INVALID_RESPONSE");
   return data;
 }
 
-export async function execute(q: Quote, key: string): Promise<Receipt> {
+export async function execute(q: Quote, key: string, userId: string): Promise<Receipt> {
   const { eventId, outcome, amount, shares, side } = q;
   const data = await request(`/events/${encodeURIComponent(eventId)}/${side.toLowerCase()}`, {
     method: "POST",
-    headers: { "Idempotency-Key": key },
+    headers: { "Idempotency-Key": key, "X-Expected-User-Id": userId },
     body: JSON.stringify(side === "BUY"
       ? { outcome, amount, expectedShares: shares }
       : { outcome, shares, expectedAmount: amount }),

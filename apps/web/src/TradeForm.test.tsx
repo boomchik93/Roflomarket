@@ -72,6 +72,7 @@ test.each(["0", "50"])("sell NO with remaining position %s", async position => {
   await screen.findByText("Продажа выполнена");
   expect(screen.getByRole("status").textContent).toContain("Осталось долей — " + position);
   expect(fetchMock.mock.calls[1][0]).toBe("/api/events/event/sell");
+  expect(fetchMock.mock.calls[1][1].headers["X-Expected-User-Id"]).toBe("user");
   expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ outcome: "NO", shares: "225", expectedAmount: "125" });
 });
 
@@ -89,7 +90,22 @@ test("zero proceeds block sale and editing clears the quote", async () => {
   screen.getByText("Рассчитать");
 });
 
-test("retry preserves the original body and key across remount and 503", async () => {
+test("changed account invalidates a fresh quote without creating a retry", async () => {
+  render(form);
+  respond(buy);
+  calculate();
+  await screen.findByText("Подтвердить покупку");
+  respond({ error: { code: "SESSION_CHANGED" } }, 409);
+  click("Подтвердить покупку");
+  await screen.findByText(/Аккаунт изменился/);
+  for (const [, request] of fetchMock.mock.calls) {
+    expect(request.headers["X-Expected-User-Id"]).toBe("user");
+  }
+  screen.getByText("Рассчитать");
+  expect(sessionStorage.length).toBe(0);
+});
+
+test("retry preserves the original account, body and key across account changes and 503", async () => {
   const view = render(form);
   respond(buy);
   calculate();
@@ -98,6 +114,13 @@ test("retry preserves the original body and key across remount and 503", async (
   click("Подтвердить покупку");
   await screen.findByText("Повторить запрос");
   view.unmount();
+  const next = render(<TradeForm userId="other" eventId="event" />);
+  expect(screen.queryByText("Повторить запрос")).toBeNull();
+  next.rerender(form);
+  respond({ error: { code: "SESSION_CHANGED" } }, 409);
+  click("Повторить запрос");
+  await screen.findByText(/Аккаунт изменился/);
+  next.unmount();
   render(form);
   respond({ error: { code: "UNAVAILABLE" } }, 503);
   click("Повторить запрос");
@@ -108,6 +131,7 @@ test("retry preserves the original body and key across remount and 503", async (
   expect(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]).toBeTruthy();
   expect(fetchMock.mock.calls[2]).toEqual(fetchMock.mock.calls[1]);
   expect(fetchMock.mock.calls[3]).toEqual(fetchMock.mock.calls[1]);
+  expect(fetchMock.mock.calls[4]).toEqual(fetchMock.mock.calls[1]);
   expect(sessionStorage.length).toBe(0);
 });
 

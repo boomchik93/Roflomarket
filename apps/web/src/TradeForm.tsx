@@ -13,6 +13,7 @@ type Pending = { order: Order; quote: Quote; key: string };
 
 const messages: Record<string, string> = {
   AUTH_REQUIRED: "Сессия истекла. Войдите снова.",
+  SESSION_CHANGED: "Аккаунт изменился. Вернитесь в исходный аккаунт и обновите страницу.",
   EVENT_NOT_FOUND: "Событие не найдено.",
   INVALID_STATE: "Торги закрыты.",
   INSUFFICIENT_FUNDS: "На балансе недостаточно тугриков.",
@@ -63,7 +64,7 @@ export function TradeForm(props: Props) {
   return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TradeEditor({ eventId, closed, onExecuted, storageKey }: Props & { storageKey: string }) {
+function TradeEditor({ eventId, userId, closed, onExecuted, storageKey }: Props & { storageKey: string }) {
   const [pending, setPending] = useState(() => restore(storageKey, eventId));
   const [order, setOrder] = useState<Order>(pending?.order ?? {
     eventId, outcome: "YES", side: "BUY", quantity: "",
@@ -93,7 +94,7 @@ function TradeEditor({ eventId, closed, onExecuted, storageKey }: Props & { stor
     let result: Receipt;
     try {
       if (!quote) {
-        setQuote(await preview(order));
+        setQuote(await preview(order, userId));
         return;
       }
       const attempt = pending ?? {
@@ -106,10 +107,11 @@ function TradeEditor({ eventId, closed, onExecuted, storageKey }: Props & { stor
         return;
       }
       setPending(attempt);
-      result = await execute(quote, attempt.key);
+      result = await execute(quote, attempt.key, userId);
     } catch (reason) {
       const failure = reason instanceof ApiError ? reason : new ApiError("UNKNOWN", undefined, true);
-      if (quote && (failure.uncertain || (pending && failure.code === "AUTH_REQUIRED"))) {
+      const sessionError = failure.code === "AUTH_REQUIRED" || failure.code === "SESSION_CHANGED";
+      if (quote && (failure.uncertain || (pending && sessionError))) {
         setError(messages[failure.code] ?? "");
         return;
       }
