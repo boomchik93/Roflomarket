@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { TradeForm } from './TradeForm';
 import './events.css';
@@ -8,6 +8,7 @@ type Ratio = { numerator: string; denominator: string };
 export type MarketEvent = {
   id: string;
   question: string;
+  creatorLogin?: string;
   resolutionCriteria: string;
   closesAt: string;
   closedAt: string | null;
@@ -41,6 +42,7 @@ export function EventCard({ event, search = '', detail = false }: {
   const Heading = detail ? 'h1' : 'h2';
   return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
     <div className="event-meta">
+      {event.creatorLogin && <span className="event-author">Автор: {event.creatorLogin}</span>}
       <span className={'status ' + event.status}>{statuses[event.status]}</span>
       <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>
     </div>
@@ -62,6 +64,27 @@ export function EventCard({ event, search = '', detail = false }: {
     </>}
     {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
   </article>;
+}
+
+function FilterMenu({ name, label, value, options }: { name: string; label: string; value: string; options: { value: string; label: string }[] }) {
+  const [selected, setSelected] = useState(value);
+  const details = useRef<HTMLDetailsElement>(null);
+  const current = options.find(option => option.value === selected) ?? options[0];
+  return <details className="filter-menu" ref={details} onKeyDown={event => {
+    if (event.key === 'Escape' && details.current?.open) {
+      details.current.open = false;
+      details.current.querySelector('summary')?.focus();
+    }
+  }}>
+    <summary aria-label={label}>{current.label}</summary>
+    <div className="filter-options" aria-label={label}>
+      {options.map(option => <button key={option.value} type="button" aria-pressed={option.value === selected}
+        onClick={() => { setSelected(option.value); if (details.current) details.current.open = false; details.current?.querySelector('summary')?.focus(); }}>
+        {option.label}
+      </button>)}
+    </div>
+    <input type="hidden" name={name} value={selected} />
+  </details>;
 }
 
 function validEvent(event: MarketEvent) {
@@ -152,12 +175,8 @@ export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boo
         navigate('/?' + query);
       }}>
         <input type="search" name="q" maxLength={200} aria-label="Поиск событий" placeholder="Поиск событий" defaultValue={params.get('q') ?? ''} />
-        <select name="filter" aria-label="Статус" defaultValue={params.get('filter') ?? 'all'}>
-          <option value="all">Все события</option><option value="open">Открытые</option><option value="finished">Завершённые</option>
-        </select>
-        <select name="sort" aria-label="Сортировка" defaultValue={params.get('sort') ?? 'soon'}>
-          <option value="soon">Сначала ближайшие</option><option value="late">Сначала поздние</option>
-        </select>
+        <FilterMenu name="filter" label="Статус" value={params.get('filter') ?? 'all'} options={[{ value: 'all', label: 'Все события' }, { value: 'open', label: 'Открытые' }, { value: 'finished', label: 'Завершённые' }]} />
+        <FilterMenu name="sort" label="Сортировка" value={params.get('sort') ?? 'soon'} options={[{ value: 'soon', label: 'Сначала ближайшие' }, { value: 'late', label: 'Сначала поздние' }]} />
         <button>Применить</button>
       </form>
     </>}

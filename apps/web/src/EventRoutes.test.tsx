@@ -25,6 +25,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test('filter menu applies the selected status', async () => {
+  const actor = userEvent.setup();
+  const request = open('/', () => Response.json({ items: [], hasMore: false }));
+  await actor.click(await screen.findByLabelText('Статус', { selector: 'summary' }));
+  await actor.click(screen.getByRole('button', { name: 'Открытые' }));
+  await actor.click(screen.getByRole('button', { name: 'Применить' }));
+  expect(screen.getByLabelText('Статус', { selector: 'summary' }).textContent).toBe('Открытые');
+  expect(request.mock.calls.some(([url]) => url.includes('filter=open'))).toBe(true);
+});
+
 test('public feed opens the selected outcome and restores filters without another session request', async () => {
   const actor = userEvent.setup();
   const search = '?q=snow&filter=open&sort=late&page=2';
