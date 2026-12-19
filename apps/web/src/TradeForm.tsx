@@ -1,0 +1,177 @@
+import { useState, type FormEvent } from "react";
+import { ApiError } from "./api";
+import { execute, matchesQuote, positive, preview, type Order, type Quote, type Receipt } from "./trades";
+import "./TradeForm.css";
+
+type Props = {
+  eventId: string;
+  userId: string;
+  closed?: boolean;
+  onExecuted?: (receipt: Receipt) => void;
+};
+type Pending = { order: Order; quote: Quote; key: string };
+
+const messages: Record<string, string> = {
+  AUTH_REQUIRED: "Сессия истекла. Войдите снова.",
+  EVENT_NOT_FOUND: "Событие не найдено.",
+  INVALID_STATE: "Торги закрыты.",
+  INSUFFICIENT_FUNDS: "На балансе недостаточно тугриков.",
+  INSUFFICIENT_SHARES: "У вас недостаточно долей этого исхода.",
+  ORIGIN_FORBIDDEN: "С этого адреса нельзя совершить сделку.",
+  INVALID_INPUT: "Проверьте параметры сделки.",
+  TRADE_OUT_OF_RANGE: "Слишком большой объём сделки.",
+  KEY_REUSED: "Ключ уже использован. Проверьте историю операций.",
+  QUOTE_CHANGED: "Условия изменились. Проверьте их и подтвердите заново.",
+  ZERO_PROCEEDS: "За такое количество долей вы получите 0 тугриков",
+};
+
+function restore(storageKey: string, eventId: string): Pending | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
+    if (saved?.order?.eventId === eventId && typeof saved.key === "string" && saved.key
+      && matchesQuote(saved.quote, saved.order)) return saved;
+  } catch {
+    // Storage may be unavailable in private browsing.
+  }
+  return null;
+}
+
+function multiple(numerator: string, denominator: string) {
+  const n = BigInt(numerator), d = BigInt(denominator);
+  const hundredths = (100n * n + d / 2n) / d;
+  return `${hundredths / 100n},${String(hundredths % 100n).padStart(2, "0")}×`;
+}
+
+function Terms({ quote: q }: { quote: Quote }) {
+  return (
+    <dl className="trade-terms">
+      <dt>Котировка до сделки</dt>
+      <dd>{multiple(q.unitPrice.denominator, q.unitPrice.numerator)}</dd>
+      <dt>Доли · {q.outcome === "YES" ? "Да" : "Нет"}</dt><dd>{q.shares}</dd>
+      <dt>{q.side === "BUY" ? "Стоимость" : "Выручка"}</dt><dd>{q.amount} туг.</dd>
+      {q.side === "BUY" && <>
+        <dt>Итоговый коэффициент</dt><dd>{multiple(q.multiplier.numerator, q.multiplier.denominator)}</dd>
+        <dt>Выплата при выигрыше</dt><dd>{q.payout} туг.</dd>
+        <dt>Прибыль при выигрыше</dt><dd>{q.profit} туг.</dd>
+      </>}
+    </dl>
+  );
+}
+
+export function TradeForm(props: Props) {
+  const storageKey = `trade:${props.userId}:${props.eventId}`;
+  return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
+}
+
+function TradeEditor({ eventId, closed, onExecuted, storageKey }: Props & { storageKey: string }) {
+  const [pending, setPending] = useState(() => restore(storageKey, eventId));
+  const [order, setOrder] = useState<Order>(pending?.order ?? {
+    eventId, outcome: "YES", side: "BUY", quantity: "",
+  });
+  const [quote, setQuote] = useState<Quote | null>(pending?.quote ?? null);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const buy = order.side === "BUY";
+  const zero = quote?.side === "SELL" && quote.zeroProceeds;
+
+  function edit(change: Partial<Order>) {
+    setOrder({ ...order, ...change });
+    setQuote(null);
+    setError("");
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || zero || (closed && !pending)) return;
+    if (!positive(order.quantity)) {
+      setError("Введите целое число от 1 до 9223372036854775807 без ведущих нулей.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    let result: Receipt;
+    try {
+      if (!quote) {
+        setQuote(await preview(order));
+        return;
+      }
+      const attempt = pending ?? {
+        order, quote, key: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      };
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(attempt));
+      } catch {
+        setError("Не удалось сохранить ключ сделки. Разрешите хранение данных в браузере.");
+        return;
+      }
+      setPending(attempt);
+      result = await execute(quote, attempt.key);
+    } catch (reason) {
+      const failure = reason instanceof ApiError ? reason : new ApiError("UNKNOWN", undefined, true);
+      if (quote && (failure.uncertain || (pending && failure.code === "AUTH_REQUIRED"))) {
+        setError(messages[failure.code] ?? "");
+        return;
+      }
+      if (quote) sessionStorage.removeItem(storageKey);
+      setPending(null);
+      setQuote(failure.code === "QUOTE_CHANGED" && matchesQuote(failure.quote, order)
+        ? failure.quote : null);
+      setError(messages[failure.code] ?? "Не удалось получить условия. Повторите запрос.");
+      return;
+    } finally {
+      setBusy(false);
+    }
+    sessionStorage.removeItem(storageKey);
+    setPending(null);
+    setReceipt(result);
+    onExecuted?.(result);
+  }
+
+  if (receipt) return (
+    <section className="trade">
+      <div role="status">
+        <h2>{buy ? "Покупка выполнена" : "Продажа выполнена"}</h2>
+        <Terms quote={receipt} />
+        <p>Баланс после сделки — {receipt.balance} туг.<br />Осталось долей — {receipt.position}</p>
+      </div>
+      {!closed && <button className="primary-button" onClick={() => {
+        setReceipt(null);
+        edit({ quantity: "" });
+      }} type="button">Новая сделка</button>}
+    </section>
+  );
+  if (closed && !pending) return <p role="status">Торги закрыты.</p>;
+
+  return (
+    <form className="trade" aria-label="Торговля долями" onSubmit={submit}>
+      <fieldset disabled={busy || !!pending}>
+        <legend>Операция</legend>
+        {(["BUY", "SELL"] as const).map(side =>
+          <button key={side} type="button" aria-pressed={side === order.side}
+            onClick={() => edit({ side, quantity: "" })}>{side === "BUY" ? "Купить" : "Продать"}</button>)}
+      </fieldset>
+      <fieldset disabled={busy || !!pending}>
+        <legend>Исход</legend>
+        {(["YES", "NO"] as const).map(outcome =>
+          <button key={outcome} type="button" aria-pressed={outcome === order.outcome}
+            onClick={() => edit({ outcome })}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
+      </fieldset>
+      <label>{buy ? "Сумма в тугриках" : "Количество долей"}
+        <input inputMode="numeric" autoComplete="off" disabled={busy || !!pending}
+          value={order.quantity} onChange={e => edit({ quantity: e.target.value })} />
+      </label>
+      <div aria-live="polite">
+        {quote && <Terms quote={quote} />}
+        {quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
+        {zero && <p>{messages.ZERO_PROCEEDS}</p>}
+        {pending && !busy && <p>Результат неизвестен. Повтор отправит ту же заявку без двойного списания.</p>}
+      </div>
+      {error && <div role="alert" className="form-message">{error}</div>}
+      {!zero && <button className="primary-button" disabled={busy} type="submit">
+        {busy ? "Отправляем…" : pending ? "Повторить запрос" : !quote ? "Рассчитать"
+          : buy ? "Подтвердить покупку" : "Подтвердить продажу"}
+      </button>}
+    </form>
+  );
+}
