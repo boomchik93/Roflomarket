@@ -1,3 +1,4 @@
+import { getEvent, listEvents } from './events.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -157,6 +158,11 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
         return send(res, 200, await listHistory(pool, user.id, url.searchParams));
       }
+      if (req.method === 'GET' && path === '/api/events')
+        return send(res, 200, await listEvents(pool, url.searchParams));
+      const details = /^\/api\/events\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && details)
+        return send(res, 200, await getEvent(pool, details[1]));
       const market = /^\/api\/events\/([^/]+)\/(quote|buy|sell)$/.exec(path);
       if (req.method === 'POST' && market) {
         const user = await getUser(pool, req);
