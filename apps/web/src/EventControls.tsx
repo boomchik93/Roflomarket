@@ -5,7 +5,7 @@ import './event-controls.css';
 
 type Action = 'close' | 'resolve' | 'cancel';
 type Outcome = 'YES' | 'NO';
-type Attempt = { action: Action; outcome?: Outcome; key: string };
+type Attempt = { action: Action; outcome?: Outcome; key: string; rejected?: boolean; paused?: boolean };
 type Draft = { selection: Outcome | ''; confirm: Action | null };
 const actionLabel: Record<Action, string> = { close: 'Закрыть торги', resolve: 'Подтвердить исход', cancel: 'Отменить событие' };
 
@@ -57,8 +57,12 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
     try { sessionStorage.setItem(draftKey, JSON.stringify(next)); } catch { /* The current screen still works. */ }
   }
 
-  async function send(attempt: Attempt) {
+  async function send(attempt: Attempt, firstRequest = false) {
     if (running.current) return;
+    const inFlight = { ...attempt, rejected: false, paused: false };
+    try { sessionStorage.setItem(storageKey, JSON.stringify(inFlight)); }
+    catch { setMessage('Не удалось сохранить данные операции. Разрешите хранение данных в браузере.'); return; }
+    setPending(inFlight);
     running.current = true; setBusy(true); setMessage('');
     try {
       const result = await request(`/events/${encodeURIComponent(event.id)}/${attempt.action}`, {
@@ -71,7 +75,8 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
           (attempt.action === 'resolve' && (!('outcome' in result) || result.outcome !== attempt.outcome)))
         throw new ApiError('INVALID_RESPONSE', undefined, true);
       if (!active.current) return;
-      sessionStorage.removeItem(storageKey); setPending(null); setDraft({ selection: '', confirm: null }); setFinished(true);
+      sessionStorage.removeItem(storageKey); setPending(null); setDraft({ selection: '', confirm: null });
+      setFinished(!(attempt.action === 'close' && event.status === 'AWAITING_OUTCOME'));
       try { sessionStorage.removeItem(draftKey); } catch { /* The action already succeeded. */ }
       setMessage(attempt.action === 'resolve' ? 'Исход подтверждён.' : attempt.action === 'cancel' ? 'Событие отменено.' : 'Торги закрыты.');
       onChanged();
@@ -80,10 +85,15 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
       if (!active.current) return;
       const failure = reason instanceof ApiError ? reason : new ApiError('UNKNOWN', undefined, true);
       if (failure.uncertain || ['AUTH_REQUIRED', 'SESSION_CHANGED', 'KEY_REUSED'].includes(failure.code)) {
-        setMessage(failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED'
-          ? 'Сессия изменилась. Войдите в прежний аккаунт и повторите проверку.'
+        const sessionError = failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED';
+        const rejected = sessionError && (firstRequest || attempt.rejected === true);
+        const updated = { ...attempt, rejected, paused: false };
+        try { sessionStorage.setItem(storageKey, JSON.stringify(updated)); } catch { /* Keep the saved attempt. */ }
+        setPending(updated);
+        setMessage(sessionError
+          ? 'Сессия изменилась. Войдите в прежний аккаунт.'
           : 'Результат действия неизвестен. Повторите проверку с теми же данными.');
-        if (failure.code === 'SESSION_CHANGED' || failure.code === 'AUTH_REQUIRED') onSessionChanged?.();
+        if (sessionError) onSessionChanged?.();
       } else {
         sessionStorage.removeItem(storageKey); setPending(null); editDraft({ confirm: null });
         setMessage(failure.code === 'INVALID_STATE' ? 'Статус события изменился. Данные обновлены.' :
@@ -99,7 +109,31 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
     try { sessionStorage.setItem(storageKey, JSON.stringify(attempt)); }
     catch { setMessage('Не удалось сохранить данные операции. Разрешите хранение данных в браузере.'); return; }
     setPending(attempt);
-    void send(attempt);
+    void send(attempt, true);
+  }
+
+  function declineRepeat() {
+    if (!pending || busy) return;
+    if (pending.rejected) {
+      try { sessionStorage.removeItem(storageKey); sessionStorage.removeItem(draftKey); }
+      catch { setMessage('Не удалось удалить сохранённое действие. Проверьте настройки браузера.'); return; }
+      setPending(null); setDraft({ selection: '', confirm: null });
+      setMessage('Отклонённое действие отменено.');
+      onChanged();
+    } else {
+      const paused = { ...pending, paused: true };
+      try { sessionStorage.setItem(storageKey, JSON.stringify(paused)); }
+      catch { setMessage('Не удалось сохранить состояние. Проверьте настройки браузера.'); return; }
+      setPending(paused); setMessage(''); onChanged();
+    }
+  }
+
+  function resumeReview() {
+    if (!pending) return;
+    const updated = { ...pending, paused: false };
+    try { sessionStorage.setItem(storageKey, JSON.stringify(updated)); }
+    catch { setMessage('Не удалось сохранить состояние. Проверьте настройки браузера.'); return; }
+    setPending(updated);
   }
 
   const open = event.status === 'OPEN';
@@ -109,8 +143,15 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
   return <section className="event-controls" aria-labelledby="manage-heading">
     <h2 id="manage-heading">Управление событием</h2>
     {pending ? <>
-      <p>Результат предыдущего действия «{actionLabel[pending.action]}»{pending.outcome && ` (${pending.outcome === 'YES' ? 'Да' : 'Нет'})`} неизвестен. Проверьте его повторно.</p>
-      <button type="button" disabled={busy} onClick={() => void send(pending)}>{busy ? 'Проверяем…' : 'Проверить действие'}</button>
+      <p>{pending.rejected ? 'Предыдущее действие отклонено из-за смены сессии.' : 'Результат предыдущего действия неизвестен.'} «{actionLabel[pending.action]}»{pending.outcome && ` (${pending.outcome === 'YES' ? 'Да' : 'Нет'})`}.</p>
+      {pending.paused ? <>
+        <p>Действие не повторяется. Его результат может быть неизвестен; другие действия заблокированы до проверки.</p>
+        <button type="button" disabled={busy} onClick={resumeReview}>Вернуться к проверке</button>
+      </> : <>
+        {!pending.rejected && <p>Повтор отправит тот же запрос: если действие ещё не выполнено, оно может выполниться.</p>}
+        <button type="button" disabled={busy} onClick={() => void send(pending)}>{busy ? 'Отправляем…' : pending.rejected ? 'Повторить действие' : 'Повторить запрос'}</button>{' '}
+        <button type="button" disabled={busy} onClick={declineRepeat}>{pending.rejected ? 'Отказаться от действия' : 'Не повторять'}</button>
+      </>}
     </> : <>
       {waiting && event.resultDeadline && <p>Подтвердить исход можно до <time dateTime={event.resultDeadline}>{new Date(event.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}</time>.</p>}
       {waiting && !withinDeadline && <p>Срок подтверждения прошёл или недоступен. Сервер проверит состояние события.</p>}

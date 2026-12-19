@@ -46,7 +46,7 @@ test('a lost response is retried with same action, outcome and key after reload'
   open(); await user.click(screen.getByLabelText('Да')); await user.click(screen.getByRole('button', { name: 'Выбрать исход' }));
   await user.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
   await screen.findByText(/Результат действия неизвестен/); cleanup(); open();
-  await user.click(screen.getByRole('button', { name: 'Проверить действие' }));
+  await user.click(screen.getByRole('button', { name: 'Повторить запрос' }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   expect(fetcher.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetcher.mock.calls[0][1].headers['Idempotency-Key']);
   expect(fetcher.mock.calls[1][1].body).toBe(fetcher.mock.calls[0][1].body);
@@ -61,7 +61,8 @@ test('result is unavailable after the deadline and a finalized event has no cont
 });
 
 test('a session mismatch retains the pending action', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error: { code: 'SESSION_CHANGED' } }, { status: 409 })));
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ error: { code: 'SESSION_CHANGED' } }, { status: 409 }));
+  vi.stubGlobal('fetch', fetcher);
   const onSessionChanged = vi.fn();
   render(<EventControls event={{ ...event, status: 'OPEN' }} userId="owner" onChanged={() => {}} onSessionChanged={onSessionChanged} />);
   const user = userEvent.setup(); await user.click(screen.getByRole('button', { name: 'Закрыть торги' }));
@@ -69,6 +70,68 @@ test('a session mismatch retains the pending action', async () => {
   await screen.findByText(/Сессия изменилась/);
   expect(onSessionChanged).toHaveBeenCalled();
   expect(sessionStorage.getItem('roflomarket:event-action:owner:event-1')).toBeTruthy();
+  cleanup();
+  render(<EventControls event={{ ...event, status: 'OPEN' }} userId="owner" onChanged={() => {}} />);
+  await user.click(screen.getByRole('button', { name: 'Отказаться от действия' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem('roflomarket:event-action:owner:event-1')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Закрыть торги' })).toBeTruthy();
+});
+
+test('a successfully replayed close leaves management available for an already closed event', async () => {
+  sessionStorage.setItem('roflomarket:event-action:owner:event-1', JSON.stringify({ action: 'close', key: 'old-key' }));
+  const fetcher = vi.fn().mockResolvedValue(success('AWAITING_OUTCOME'));
+  vi.stubGlobal('fetch', fetcher);
+  render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить запрос' }));
+  expect(await screen.findByLabelText('Да')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Отменить событие' })).toBeTruthy();
+});
+
+test('a cancellation rejected for an expired session can be abandoned without resending it', async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ error: { code: 'AUTH_REQUIRED' } }, { status: 401 }));
+  vi.stubGlobal('fetch', fetcher);
+  const user = userEvent.setup();
+  render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
+  await user.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  await user.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  await screen.findByText(/Сессия изменилась/);
+  await user.click(screen.getByRole('button', { name: 'Отказаться от действия' }));
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button', { name: 'Отменить событие' })).toBeTruthy();
+});
+
+test('a retried rejected action becomes uncertain before it is sent', async () => {
+  sessionStorage.setItem('roflomarket:event-action:owner:event-1', JSON.stringify({ action: 'cancel', key: 'key', rejected: true }));
+  const fetcher = vi.fn(() => new Promise<Response>(() => {})); vi.stubGlobal('fetch', fetcher);
+  const user = userEvent.setup();
+  render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
+  await user.click(screen.getByRole('button', { name: 'Повторить действие' }));
+  expect(JSON.parse(sessionStorage.getItem('roflomarket:event-action:owner:event-1')!).rejected).toBe(false);
+  cleanup();
+  render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
+  expect(screen.queryByRole('button', { name: 'Отказаться от действия' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Не повторять' })).toBeTruthy();
+});
+
+test('after a lost response and a session rejection the user can stop without retrying or losing the unknown action', async () => {
+  const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'AUTH_REQUIRED' } }, { status: 401 }));
+  vi.stubGlobal('fetch', fetcher);
+  const open = () => render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
+  const user = userEvent.setup(); open();
+  await user.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  await user.click(screen.getByRole('button', { name: 'Отменить событие' }));
+  await screen.findByText(/Результат действия неизвестен/);
+  await user.click(screen.getByRole('button', { name: 'Повторить запрос' }));
+  await screen.findByText(/Сессия изменилась/);
+  await user.click(screen.getByRole('button', { name: 'Не повторять' }));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(sessionStorage.getItem('roflomarket:event-action:owner:event-1')).toBeTruthy();
+  cleanup(); open();
+  expect(screen.getByText(/другие действия заблокированы до проверки/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Вернуться к проверке' })).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
 test('a saved confirmation is isolated by account and cannot resolve after expiry', () => {
