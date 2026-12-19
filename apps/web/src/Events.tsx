@@ -191,6 +191,11 @@ export function Events({ guest = false, userId, onTradeExecuted }: { guest?: boo
     {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
       userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
         initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}
+        onOutcomeChange={outcome => {
+          const next = new URLSearchParams(search);
+          next.set('outcome', outcome);
+          navigate({ pathname, search: '?' + next, hash }, { replace: true });
+        }}
         onExecuted={() => { setAttempt(n => n + 1); onTradeExecuted?.(); }} />
         : result.state.status === 'OPEN' && <p><Link to="/login" state={{ from: pathname + search }}>Войдите, чтобы торговать</Link></p>
     )}

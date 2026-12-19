@@ -7,6 +7,7 @@ type Props = {
   eventId: string;
   userId: string;
   initialOutcome?: "YES" | "NO";
+  onOutcomeChange?: (outcome: "YES" | "NO") => void;
   closed?: boolean;
   onExecuted?: (receipt: Receipt) => void;
 };
@@ -65,7 +66,7 @@ export function TradeForm(props: Props) {
   return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
+function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
   const [pending, setPending] = useState(() => restore(storageKey, eventId));
   const [order, setOrder] = useState<Order>(pending?.order ?? {
     eventId, outcome: initialOutcome, side: "BUY", quantity: "",
@@ -148,7 +149,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialO
         <Terms quote={receipt} />
         <p>Баланс после сделки — {receipt.balance} туг.<br />Осталось долей — {receipt.position}</p>
       </div>
-      {!closed && <button className="primary-button" onClick={() => {
+      {!closed && <button className="primary-button" disabled={selectionWaiting} onClick={() => {
         setReceipt(null);
         edit({ quantity: "" });
       }} type="button">Новая сделка</button>}
@@ -168,7 +169,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, storageKey, initialO
         <legend>Исход</legend>
         {(["YES", "NO"] as const).map(outcome =>
           <button key={outcome} type="button" aria-pressed={outcome === order.outcome}
-            onClick={() => edit({ outcome })}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
+            onClick={() => { edit({ outcome }); onOutcomeChange?.(outcome); }}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
       </fieldset>
       <label>{buy ? "Сумма в тугриках" : "Количество долей"}
         <input inputMode="numeric" autoComplete="off" disabled={busy || !!pending}

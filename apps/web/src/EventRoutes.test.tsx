@@ -132,3 +132,16 @@ test('changing outcome during a quote clears the stale terms before confirmation
   expect((within(form).getByLabelText('Сумма в тугриках') as HTMLInputElement).value).toBe('');
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/buy'))).toHaveLength(0);
 });
+
+test('selecting an outcome in the form keeps the card selection in sync', async () => {
+  const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url === '/api/auth/session' ? Response.json({ user: account }) : Response.json(event)));
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
+  const form = await screen.findByRole('form', { name: 'Торговля долями' });
+  await actor.click(within(form).getByRole('button', { name: 'Нет' }));
+  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await actor.click(screen.getByRole('link', { name: /Да ×2,00/ }));
+  expect(within(form).getByRole('button', { name: 'Да' }).getAttribute('aria-pressed')).toBe('true');
+});

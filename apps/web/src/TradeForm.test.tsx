@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TradeForm } from "./TradeForm";
 
 const fetchMock = vi.fn();
@@ -149,6 +149,7 @@ test("switching outcome while a trade is unresolved keeps its original retry", a
   await screen.findByText("Покупка выполнена");
   expect(fetchMock.mock.calls[2][1].body).toBe(fetchMock.mock.calls[1][1].body);
   expect(fetchMock.mock.calls[2][1].headers["Idempotency-Key"]).toBe(fetchMock.mock.calls[1][1].headers["Idempotency-Key"]);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Новая сделка" }) as HTMLButtonElement).disabled).toBe(false));
   click("Новая сделка");
   expect(screen.getByRole("button", { name: "Нет" }).getAttribute("aria-pressed")).toBe("true");
 });
