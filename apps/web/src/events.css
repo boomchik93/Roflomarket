@@ -23,6 +23,15 @@
 }
 .events input { flex: 1 1 250px; min-width: 0; }
 .events :is(select, button) { cursor: pointer; }
+.events select {
+  appearance: none;
+  padding-right: 42px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 20px center, right 15px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
 .events button, .outcomes a[aria-current], .outcomes a:hover { background: var(--red); color: white; border-color: var(--red); }
 .events button:hover { background: #84243a; }
 .events :focus-visible { outline: 3px solid #c74456; outline-offset: 3px; }
