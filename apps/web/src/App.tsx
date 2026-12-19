@@ -13,10 +13,12 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, onSessionChanged }: {
+function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutBusy }: {
   session: Session;
   showPrivateData: boolean;
   onSessionChanged: () => void;
+  onLogout: () => void;
+  logoutBusy: boolean;
 }) {
   const location = useLocation();
   if (session.status === "guest")
@@ -30,12 +32,18 @@ function Account({ session, showPrivateData, onSessionChanged }: {
           <h1>{session.user.login}</h1>
           <p>Участник Рофл-маркета</p>
         </div>
-        <Link className="account-back" to="/">Назад к ленте</Link>
+        <div className="account-actions">
+          <Link className="account-back" to="/">Назад к ленте</Link>
+          <button type="button" className="account-logout" disabled={logoutBusy} onClick={onLogout}>
+            {logoutBusy ? 'Выходим…' : 'Выйти'}
+          </button>
+        </div>
       </section>
-      <section className="account-balance" aria-label="Доступный баланс">
-        <p className="balance">{session.user.balance} <span>тугриков</span></p>
-        <p>Доступный баланс</p>
+      <section className="account-stats" aria-label="Статистика профиля">
+        {['Репутация', 'Точность ставок', 'Всего ставок', 'Прибыль'].map(label =>
+          <div className="account-stat" key={label}><strong aria-label="Нет данных">—</strong><p>{label}</p></div>)}
       </section>
+      <div className="account-wallet" aria-label="Доступный баланс">Кошелёк <span aria-hidden="true"> / </span> <span>{session.user.balance}</span> тугриков</div>
       <div className="account-activity">
         {showPrivateData && (
           <>
@@ -49,6 +57,7 @@ function Account({ session, showPrivateData, onSessionChanged }: {
 }
 
 export function App() {
+  const location = useLocation();
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -143,14 +152,14 @@ export function App() {
           {session.status === "signed-in" ? (
             <>
               <Link to="/account">{session.user.login}</Link>
-              <button
+              {location.pathname !== '/account' && <button
                 className="header-button"
                 type="button"
                 disabled={logoutBusy}
                 onClick={signOut}
               >
                 {logoutBusy ? "Выходим…" : "Выйти"}
-              </button>
+              </button>}
             </>
           ) : session.status === "guest" ? (
             <Link to="/login">Войти</Link>
@@ -205,6 +214,8 @@ export function App() {
                 session={session}
                 showPrivateData={!logoutBusy}
                 onSessionChanged={reconcileSession}
+                onLogout={signOut}
+                logoutBusy={logoutBusy}
               />
             }
           />

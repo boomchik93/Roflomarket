@@ -161,12 +161,13 @@ button:disabled {
   min-height: 46px; padding: 10px 24px; border-radius: 12px;
   background: var(--color-brand); color: white; text-decoration: none; font-weight: 700;
 }
-.account-balance {
-  width: min(100%, 300px); margin-top: 20px; padding: 24px;
-  background: var(--color-surface); border-radius: 18px;
-}
-.account-balance .balance { margin: 0; font-size: 32px; }
-.account-balance > p:last-child { margin: 10px 0 0; color: var(--color-brand-muted); }
+.account-actions { display: grid; gap: 10px; min-width: 180px; }
+.account-logout { min-height: 46px; border: 0; border-radius: 12px; background: white; color: var(--color-brand); font-weight: 700; }
+.account-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+.account-stat { min-width: 0; padding: 24px; background: var(--color-surface); border-radius: 18px; }
+.account-stat strong { font-size: 30px; }
+.account-stat p { margin: 10px 0 0; color: var(--color-brand-muted); }
+.account-wallet { width: fit-content; margin: 28px 0 0 auto; padding: 12px 22px; background: var(--color-brand-muted); color: white; border-radius: 12px; font-weight: 700; }
 .account-activity { margin-top: 32px; }
 .account-activity .operation-history { margin-top: 0; }
 .account-activity .operation-history h2 { font-size: 24px; margin: 0 0 18px; }
@@ -178,6 +179,9 @@ button:disabled {
   .account-profile { flex-wrap: wrap; gap: 18px; }
   .account-avatar { flex-basis: 64px; height: 64px; font-size: 22px; }
   .account-back { width: 100%; }
+  .account-actions { width: 100%; }
+  .account-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .account-stat { padding: 16px; }
 }
 .balance {
   font-size: 38px;
