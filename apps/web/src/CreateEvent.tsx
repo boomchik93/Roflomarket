@@ -4,8 +4,21 @@ import { ApiError, createEvent, type NewEvent } from './api';
 import './create-event.css';
 
 type Attempt = { key: string; event: NewEvent };
+type Draft = { question: string; criteria: string; closesAt: string };
 type Errors = { question?: string; resolutionCriteria?: string; closesAt?: string };
 const storageKey = (userId: string) => `roflomarket:create-event:${userId}`;
+const draftKey = (userId: string) => `roflomarket:create-event-draft:${userId}`;
+
+function readDraft(userId: string): Draft {
+  const empty = { question: '', criteria: '', closesAt: '' };
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(draftKey(userId)) ?? 'null');
+    if (typeof value !== 'object' || value === null || !('question' in value) ||
+        !('criteria' in value) || !('closesAt' in value) || typeof value.question !== 'string' ||
+        typeof value.criteria !== 'string' || typeof value.closesAt !== 'string') return empty;
+    return { question: value.question, criteria: value.criteria, closesAt: value.closesAt };
+  } catch { return empty; }
+}
 
 function readAttempt(userId: string): Attempt | null {
   try {
@@ -23,9 +36,8 @@ function readAttempt(userId: string): Attempt | null {
 export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSessionChanged: () => void }) {
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState<Attempt | null>(() => readAttempt(userId));
-  const [question, setQuestion] = useState('');
-  const [criteria, setCriteria] = useState('');
-  const [closesAt, setClosesAt] = useState('');
+  const [draft, setDraft] = useState(() => readDraft(userId));
+  const { question, criteria, closesAt } = draft;
   const [errors, setErrors] = useState<Errors>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,6 +48,13 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
     return () => { active.current = false; };
   }, []);
 
+  function editDraft(change: Partial<Draft>) {
+    const next = { ...draft, ...change };
+    setDraft(next);
+    try { sessionStorage.setItem(draftKey(userId), JSON.stringify(next)); }
+    catch { /* Form input remains usable when storage is unavailable. */ }
+  }
+
   async function send(current: Attempt) {
     if (sending.current) return;
     sending.current = true;
@@ -45,6 +64,7 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
       const id = await createEvent(current.event, current.key, userId);
       if (!active.current) return;
       sessionStorage.removeItem(storageKey(userId));
+      try { sessionStorage.removeItem(draftKey(userId)); } catch { /* The event was already created. */ }
       setAttempt(null);
       navigate('/events/' + encodeURIComponent(id), { replace: true });
     } catch (error) {
@@ -97,13 +117,13 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
     <p>Задайте вопрос с ответом «Да» или «Нет» и укажите, как определить результат. Создание бесплатно.</p>
     <form onSubmit={submit} noValidate>
       <div className="field"><label htmlFor="event-question">Вопрос события</label>
-        <textarea id="event-question" value={question} onChange={e => setQuestion(e.target.value)} aria-invalid={!!errors.question} aria-describedby={errors.question ? 'question-error' : undefined} />
+        <textarea id="event-question" value={question} onChange={e => editDraft({ question: e.target.value })} aria-invalid={!!errors.question} aria-describedby={errors.question ? 'question-error' : undefined} />
         {errors.question && <p id="question-error" role="alert">{errors.question}</p>}</div>
       <div className="field"><label htmlFor="event-criteria">Условие определения результата</label>
-        <textarea id="event-criteria" value={criteria} onChange={e => setCriteria(e.target.value)} aria-invalid={!!errors.resolutionCriteria} aria-describedby={errors.resolutionCriteria ? 'criteria-error' : undefined} />
+        <textarea id="event-criteria" value={criteria} onChange={e => editDraft({ criteria: e.target.value })} aria-invalid={!!errors.resolutionCriteria} aria-describedby={errors.resolutionCriteria ? 'criteria-error' : undefined} />
         {errors.resolutionCriteria && <p id="criteria-error" role="alert">{errors.resolutionCriteria}</p>}</div>
       <div className="field"><label htmlFor="event-closes">Дата и время окончания торгов</label>
-        <input id="event-closes" type="datetime-local" value={closesAt} onChange={e => setClosesAt(e.target.value)} aria-invalid={!!errors.closesAt} aria-describedby="date-hint" />
+        <input id="event-closes" type="datetime-local" value={closesAt} onChange={e => editDraft({ closesAt: e.target.value })} aria-invalid={!!errors.closesAt} aria-describedby="date-hint" />
         <p id="date-hint">Время указано по часовому поясу вашего устройства.</p>
         {errors.closesAt && <p role="alert">{errors.closesAt}</p>}</div>
       {message && <p role="alert">{message}</p>}

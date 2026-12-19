@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { CreateEvent } from './CreateEvent';
+import { App } from './App';
 
 function Destination() { const { id } = useParams(); return <p>Создано: {id}</p>; }
 function open(userId = 'user-a') {
@@ -60,6 +61,36 @@ test('pending attempts are isolated by account', () => {
   open('user-b');
   expect(screen.queryByText('Личное')).toBeNull();
   expect(screen.getByRole('button', { name: 'Создать событие' })).toBeTruthy();
+});
+test('returning to the window preserves all fields after a session recheck', async () => {
+  let finishCheck!: (response: Response) => void;
+  const secondCheck = new Promise<Response>(resolve => { finishCheck = resolve; });
+  const account = { id: 'user-a', login: 'user_a123', balance: '1000' };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ user: account })).mockReturnValueOnce(secondCheck);
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/events/new']}><App /></MemoryRouter>);
+  await screen.findByLabelText('Вопрос события');
+  await fill();
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.queryByLabelText('Вопрос события')).toBeNull();
+  await act(async () => { finishCheck(Response.json({ user: account })); });
+  expect((await screen.findByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
+  expect((screen.getByLabelText('Условие определения результата') as HTMLTextAreaElement).value).toBe('  По данным станции  ');
+  expect((screen.getByLabelText('Дата и время окончания торгов') as HTMLInputElement).value).toBe('2099-01-01T12:30');
+});
+test('drafts are isolated by account and removed after successful creation', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ id: 'event-1', creatorId: 'user-a' }, { status: 201 })));
+  open('user-a');
+  const user = await fill();
+  cleanup();
+  open('user-b');
+  expect((screen.getByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('');
+  cleanup();
+  open('user-a');
+  expect((screen.getByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  await screen.findByText('Создано: event-1');
+  expect(sessionStorage.getItem('roflomarket:create-event-draft:user-a')).toBeNull();
 });
 test('a session mismatch keeps the pending request for the original account', async () => {
   const fetcher = vi.fn().mockResolvedValue(Response.json({ error: { code: 'SESSION_CHANGED' } }, { status: 409 }));
