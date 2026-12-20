@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError, createEvent, type NewEvent } from './api';
 import './create-event.css';
+import { DateTimePicker, parseLocalDate } from './DateTimePicker';
 
 type Attempt = { key: string; event: NewEvent };
 type Draft = { question: string; criteria: string; closesAt: string };
@@ -88,7 +89,7 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
     e.preventDefault();
     if (sending.current || attempt) return;
     const q = question.trim(), c = criteria.trim();
-    const date = new Date(closesAt);
+    const date = parseLocalDate(closesAt);
     const invalid: Errors = {};
     if ([...q].length < 1 || [...q].length > 500) invalid.question = 'Введите от 1 до 500 символов.';
     if ([...c].length < 1 || [...c].length > 500) invalid.resolutionCriteria = 'Введите от 1 до 500 символов.';
@@ -123,7 +124,7 @@ export function CreateEvent({ userId, onSessionChanged }: { userId: string; onSe
         <textarea id="event-criteria" value={criteria} onChange={e => editDraft({ criteria: e.target.value })} aria-invalid={!!errors.resolutionCriteria} aria-describedby={errors.resolutionCriteria ? 'criteria-error' : undefined} />
         {errors.resolutionCriteria && <p id="criteria-error" role="alert">{errors.resolutionCriteria}</p>}</div>
       <div className="field"><label htmlFor="event-closes">Дата и время окончания торгов</label>
-        <input id="event-closes" type="datetime-local" value={closesAt} onChange={e => editDraft({ closesAt: e.target.value })} aria-invalid={!!errors.closesAt} aria-describedby="date-hint" />
+        <DateTimePicker value={closesAt} onChange={value => editDraft({ closesAt: value })} invalid={!!errors.closesAt} />
         <p id="date-hint">Время указано по часовому поясу вашего устройства.</p>
         {errors.closesAt && <p role="alert">{errors.closesAt}</p>}</div>
       {message && <p role="alert">{message}</p>}

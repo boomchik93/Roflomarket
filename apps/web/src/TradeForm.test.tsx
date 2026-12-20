@@ -56,6 +56,7 @@ test("buy displays server terms and requires another confirmation after a price 
   respond(receipt);
   click("Подтвердить покупку");
   await screen.findByText("Покупка выполнена");
+  expect(screen.getByRole("status").querySelector(".cat-buy")).toBeTruthy();
   expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ outcome: "YES", amount: "125", expectedShares: "125" });
   expect(onExecuted).toHaveBeenCalledWith(receipt);
 });
@@ -70,6 +71,7 @@ test.each(["0", "50"])("sell NO with remaining position %s", async position => {
   respond({ ...sell, id: "trade", balance: "1000", position });
   click("Подтвердить продажу");
   await screen.findByText("Продажа выполнена");
+  expect(screen.getByRole("status").querySelector(".cat-sell")).toBeTruthy();
   expect(screen.getByRole("status").textContent).toContain("Осталось долей — " + position);
   expect(fetchMock.mock.calls[1][0]).toBe("/api/events/event/sell");
   expect(fetchMock.mock.calls[1][1].headers["X-Expected-User-Id"]).toBe("user");
@@ -181,4 +183,53 @@ test.each([
   respond({ error: { code } }, code === "AUTH_REQUIRED" ? 401 : 409);
   calculate();
   await screen.findByText(message);
+});
+
+test("quick amounts preview automatically and form submission cannot execute that quote", async () => {
+  render(<TradeForm eventId="event" userId="user" balance="125" rates={{ YES: "×2,00", NO: "×2,00" }} />);
+  respond(buy);
+  click("Макс.");
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("125");
+  await screen.findByText("Подтвердить покупку", {}, { timeout: 2500 });
+  fireEvent.submit(screen.getByRole("form"));
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe("/api/events/event/quote");
+  enter("50");
+  expect(screen.queryByText("Подтвердить покупку")).toBeNull();
+});
+
+test("sale shortcuts use only shares held on the selected side", async () => {
+  render(<TradeForm eventId="event" userId="user" balance="1000"
+    rates={{ YES: "×2,00", NO: "×2,00" }} holdings={{ YES: "0", NO: "225" }} />);
+  click("Продать");
+  screen.getByText(/нет долей/);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  click("Нет");
+  respond(sell);
+  click("Макс.");
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("225");
+  await screen.findByText("Подтвердить продажу", {}, { timeout: 2500 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("manual preview before debounce is retained and runs once", async () => {
+  render(<TradeForm eventId="event" userId="user" balance="125" rates={{ YES: "×2,00", NO: "×2,00" }} />);
+  respond(buy);
+  calculate();
+  await screen.findByText("Подтвердить покупку");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+test("late automatic preview cannot confirm a different outcome", async () => {
+  render(<TradeForm eventId="event" userId="user" rates={{ YES: "×2,00", NO: "×2,00" }}
+    onOutcomeChange={() => {}} />);
+  let finish!: (value: Response) => void;
+  fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+  enter("125");
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1), { timeout: 2500 });
+  click("Нет");
+  finish(Response.json(buy));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(screen.queryByText("Подтвердить покупку")).toBeNull();
+  expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("");
 });

@@ -1,3 +1,4 @@
+import { Roflik, Skeleton } from './MarketFeedback';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscribeToAuthenticationChanges } from './authEvents';
 
@@ -11,7 +12,7 @@ type Operation = {
   outcome: string | null;
   shares: string | null;
 };
-type Page = { ownerId: string; items: Operation[]; nextCursor: string | null };
+export type HistoryPage = { ownerId: string; items: Operation[]; nextCursor: string | null };
 
 function label(operation: Operation) {
   if (operation.kind === 'initial') return 'Начисление при регистрации';
@@ -24,6 +25,7 @@ function label(operation: Operation) {
 
 export function HistoryItem({ operation }: { operation: Operation }) {
   return <li>
+    {operation.kind === 'PAYOUT' && <Roflik mood="win"/>}
     <strong>{label(operation)}</strong>{' '}
     <span>{operation.amount.startsWith('-') ? operation.amount : `+${operation.amount}`} тугриков</span>{' '}
     <time dateTime={operation.createdAt}>{new Date(operation.createdAt).toLocaleString('ru-RU')}</time>
@@ -65,7 +67,7 @@ export function OperationHistory({ accountId, onSessionChanged }: {
         throw new Error('Войдите, чтобы увидеть историю операций.');
       }
       if (!response.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
-      const page: Page = await response.json();
+      const page: HistoryPage = await response.json();
       if (controller.signal.aborted) return;
       const sessionResponse = await fetch(`${import.meta.env.BASE_URL}api/auth/session`, { signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -127,9 +129,9 @@ export function OperationHistory({ accountId, onSessionChanged }: {
   return <section className="operation-history" aria-labelledby="history-title">
     <h2 id="history-title">История операций</h2>
     {items.length > 0 && <ul>{items.map(operation => <HistoryItem key={operation.id} operation={operation} />)}</ul>}
-    {loading && <p role="status">Загрузка истории…</p>}
-    {!loading && !error && loaded && items.length === 0 && <p>Операций пока нет.</p>}
-    {error && <div role="alert"><p>{error}</p><button type="button" onClick={() => void load(loaded ? cursor : null)}>Повторить</button></div>}
+    {loading && <Skeleton label="Загрузка истории…" />}
+    {!loading && !error && loaded && items.length === 0 && <p className="market-state"><Roflik mood="empty"/>Операций пока нет.</p>}
+    {error && <div className="market-state" role="alert"><Roflik mood="error"/><p>{error}</p><button type="button" onClick={() => void load(loaded ? cursor : null)}>Повторить</button></div>}
     {!loading && !error && cursor && <button type="button" onClick={() => void load(cursor)}>Показать ещё</button>}
   </section>;
 }

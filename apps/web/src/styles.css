@@ -522,3 +522,44 @@ button:disabled {
   .account-header nav .account-header-create { padding: 10px 12px; }
   .account-header-balance { display: none; }
 }
+
+/* Рофлик */
+.spotlight::before, .auth-intro > div::before, .create-event > h1::after {
+  content: "";
+  background: url('./roflik.svg') center bottom / contain no-repeat;
+  pointer-events: none;
+  display: block;
+  aspect-ratio: 8/7;
+}
+.spotlight::before {
+  position: absolute;
+  bottom: -3px;
+  left: 48%;
+  width: min(20%, 222px);
+  z-index: -1;
+}
+.spotlight .hero-art { z-index: -2; }
+.spotlight .spotlight-info { width: 49%; }
+.auth-intro > div::before { width: min(210px, 85%); margin-bottom: 12px; }
+.auth-layout .auth-intro { gap: 20px; padding-block: 34px; }
+.create-event > h1 { position: relative; padding-right: 112px; }
+.create-event > h1::after { position: absolute; right: 0; bottom: -8px; width: 108px; }
+@media (max-width: 820px) {
+  .spotlight .spotlight-info { width: 58%; }
+  .spotlight::before { left: 56%; width: 22%; }
+}
+@media (max-width: 760px) {
+  .auth-intro > div::before { float: right; width: clamp(80px, 25vw, 130px); margin: 0 0 6px 6px; }
+  .create-event > h1 { padding-right: 75px; }
+  .create-event > h1::after { width: 78px; bottom: 0; }
+}
+@media (max-width: 700px) {
+  .spotlight .spotlight-info { width: 71%; }
+  .spotlight::before { left: auto; right: 1%; width: min(30%, 164px); bottom: 62px; }
+  .spotlight .hero-art { opacity: .46; }
+}
+@media (max-width: 440px) {
+  .create-event > h1 { padding-right: 0; }
+  .create-event > h1::after { width: 62px; bottom: 100%; }
+  .create-event.content-card { padding-top: 40px; }
+}

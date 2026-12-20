@@ -1,3 +1,4 @@
+import { Roflik, Skeleton } from './MarketFeedback';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, getPositions, type Position } from './api';
@@ -28,8 +29,8 @@ export function AccountPositions({ accountId, onSessionChanged }: {
 
   return <section className="account-positions" aria-labelledby="positions-title">
     <h2 id="positions-title" className="visually-hidden">Мои позиции</h2>
-    {state.kind === 'loading' && <p role="status">Загружаем позиции…</p>}
-    {state.kind === 'error' && <div>
+    {state.kind === 'loading' && <Skeleton label="Загружаем позиции…" />}
+    {state.kind === 'error' && <div className="market-state"><Roflik mood="error"/>
       <p role="alert">Не удалось загрузить позиции.</p>
       <button type="button" className="primary-button" onClick={() => {
         setState({ kind: 'loading' });
@@ -37,7 +38,7 @@ export function AccountPositions({ accountId, onSessionChanged }: {
       }}>Повторить загрузку позиций</button>
     </div>}
     {state.kind === 'loaded' && (state.items.length === 0
-      ? <p>Открытых позиций пока нет.</p>
+      ? <p className="market-state"><Roflik mood="empty"/>Открытых позиций пока нет.</p>
       : <ul>{state.items.map(position => <li key={position.eventId + ':' + position.outcome}>
           <strong className="account-position-question">{position.question}</strong>
           <span className="account-position-details">{position.outcome === 'YES' ? 'Да' : 'Нет'} · {position.shares} долей</span>

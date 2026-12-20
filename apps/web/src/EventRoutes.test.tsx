@@ -213,8 +213,8 @@ test('changing outcome during a quote clears the stale terms before confirmation
   render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
   await actor.type(await screen.findByLabelText('Сумма в тугриках'), '125');
   await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
-  await actor.click(screen.getByRole('link', { name: /Нет ×2,00/ }));
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await actor.click(screen.getByRole('button', { name: 'Нет' }));
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true }).textContent).toContain('×2,00');
   await act(async () => { finishQuote(Response.json({ eventId: id, side: 'BUY', outcome: 'YES', amount: '125', shares: '225',
     unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' }, payout: '225', profit: '100', zeroProfit: false })); });
   const form = screen.getByRole('form', { name: 'Торговля долями' });
@@ -224,7 +224,7 @@ test('changing outcome during a quote clears the stale terms before confirmation
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/buy'))).toHaveLength(0);
 });
 
-test('selecting an outcome in the form keeps the card selection in sync', async () => {
+test('the single outcome selector shows live prices and updates the selection', async () => {
   const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     url === '/api/auth/session' ? Response.json({ user: account }) : Response.json(event)));
@@ -232,8 +232,8 @@ test('selecting an outcome in the form keeps the card selection in sync', async 
   render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
   const form = await screen.findByRole('form', { name: 'Торговля долями' });
   await actor.click(within(form).getByRole('button', { name: 'Нет' }));
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
-  await actor.click(screen.getByRole('link', { name: /Да ×2,00/ }));
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true }).textContent).toContain('×2,00');
+  await actor.click(screen.getByRole('button', { name: 'Да' }));
   expect(within(form).getByRole('button', { name: 'Да' }).getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -262,4 +262,24 @@ test('account shows updated balance and positions after buying shares', async ()
   await actor.click(screen.getByRole('link', { name: 'author001' }));
   expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
   expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
+});
+
+test('spotlight lists open events only and links to the selected event', async () => {
+  const actor = userEvent.setup();
+  const next = { ...event, id: 'event-two', question: 'Кто победит в финале?' };
+  const closed = { ...event, id: 'closed', status: 'CANCELLED', quotes: null };
+  open('/', () => Response.json({ items: [closed, event, next], hasMore: false }));
+  const slides = within(await screen.findByRole('region', { name: 'События в фокусе' }));
+  const link = () => slides.getByRole('link', { name: 'Открыть событие' }).getAttribute('href');
+  expect(link()).toBe('/events/' + id);
+  await actor.click(slides.getByRole('button', { name: 'Следующее событие' }));
+  expect(link()).toBe('/events/event-two');
+  await actor.click(slides.getByRole('button', { name: 'Следующее событие' }));
+  expect(link()).toBe('/events/' + id);
+});
+
+test('search results skip the spotlight', async () => {
+  open('/?q=snow', () => Response.json({ items: [event], hasMore: false }));
+  await screen.findByText(event.question);
+  expect(screen.queryByRole('region', { name: 'События в фокусе' })).toBeNull();
 });

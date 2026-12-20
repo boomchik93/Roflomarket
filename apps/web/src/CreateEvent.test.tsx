@@ -78,7 +78,7 @@ test('returning to the window preserves all fields after a session recheck', asy
   await act(async () => { finishCheck(Response.json({ user: account })); });
   expect((await screen.findByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
   expect((screen.getByLabelText('Условие определения результата') as HTMLTextAreaElement).value).toBe('  По данным станции  ');
-  expect((screen.getByLabelText('Дата и время окончания торгов') as HTMLInputElement).value).toBe('2099-01-01T12:30');
+  expect((screen.getByLabelText('Дата и время окончания торгов') as HTMLInputElement).value).toBe('01.01.2099 12:30');
 });
 test('drafts are isolated by account and removed after successful creation', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ id: 'event-1', creatorId: 'user-a' }, { status: 201 })));
@@ -116,4 +116,47 @@ test('a late successful response after leaving keeps the attempt for safe recove
   await Promise.resolve();
   open();
   expect(screen.getByRole('button', { name: 'Проверить создание' })).toBeTruthy();
+});
+
+test('picks a leap day, rejects impossible times and clears the deadline', async () => {
+  open();
+  const user = userEvent.setup();
+  const field = screen.getByLabelText<HTMLInputElement>('Дата и время окончания торгов');
+  await user.type(field, '31.01.2096 14:30');
+  await user.click(screen.getByLabelText('Календарь'));
+  await user.click(screen.getByLabelText('Следующий месяц'));
+  await user.click(screen.getByLabelText(/29 февраля 2096/));
+  await user.type(screen.getByLabelText('Часы'), '24');
+  await user.click(screen.getByText('Готово'));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await user.type(screen.getByLabelText('Часы'), '09');
+  await user.click(screen.getByText('Готово'));
+  expect(field.value).toBe('29.02.2096 09:30');
+  await user.click(field);
+  await user.click(screen.getByText('Завтра'));
+  await user.keyboard('{Escape}');
+  expect(field.value).toBe('29.02.2096 09:30');
+  await user.click(field);
+  await user.click(screen.getByText('Очистить'));
+  expect(field.value).toBe('');
+});
+
+test('combines mouse selection, keyboard navigation and manual time entry', async () => {
+  open();
+  const user = userEvent.setup();
+  await user.click(screen.getByLabelText('Календарь'));
+  await user.click(screen.getByLabelText('Часы'));
+  expect(screen.getAllByRole('option')).toHaveLength(24);
+  await user.click(screen.getByRole('option', { name: '23' }));
+  await user.click(screen.getByLabelText('Минуты'));
+  expect(screen.getAllByRole('option')).toHaveLength(60);
+  await user.click(screen.getByRole('option', { name: '59' }));
+  await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(screen.getByDisplayValue('00')).toBeTruthy();
+  await user.click(screen.getByLabelText('Минуты'));
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+  await user.type(screen.getByLabelText('Минуты'), '37');
+  await user.click(screen.getByText('Готово'));
+  expect(screen.getByLabelText<HTMLInputElement>('Дата и время окончания торгов').value).toMatch(/ 23:37$/);
 });

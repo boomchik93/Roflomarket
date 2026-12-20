@@ -1,3 +1,4 @@
+import { Roflik } from './MarketFeedback';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { execute, matchesQuote, positive, preview, type Order, type Quote, type Receipt } from "./trades";
@@ -6,6 +7,10 @@ import "./TradeForm.css";
 type Props = {
   eventId: string;
   userId: string;
+  balance?: string;
+  holdings?: Record<'YES' | 'NO', string>;
+  rates?: Record<'YES' | 'NO', string> | null;
+  quoteTitle?: string;
   initialOutcome?: "YES" | "NO";
   onOutcomeChange?: (outcome: "YES" | "NO") => void;
   closed?: boolean;
@@ -66,7 +71,7 @@ export function TradeForm(props: Props) {
   return <TradeEditor key={storageKey} {...props} storageKey={storageKey} />;
 }
 
-function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
+function TradeEditor({ balance, holdings, rates, quoteTitle, eventId, userId, closed, onExecuted, onOutcomeChange, storageKey, initialOutcome = "YES" }: Props & { storageKey: string }) {
   const [pending, setPending] = useState(() => restore(storageKey, eventId));
   const [order, setOrder] = useState<Order>(pending?.order ?? {
     eventId, outcome: initialOutcome, side: "BUY", quantity: "",
@@ -88,25 +93,54 @@ function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, sto
     }
   }, [initialOutcome, pending, busy]);
 
+  const [calculating, setCalculating] = useState(false);
+  const previewVersion = useRef(0);
+  const autoPreview = !!rates;
+  const available = buy ? balance : holdings?.[order.outcome];
+  const noShares = !buy && available === '0' && !pending;
+  useEffect(() => {
+    if (!autoPreview || noShares || pending || receipt || closed || busy || quote || error || selectionWaiting || !positive(order.quantity)) return;
+    const version = previewVersion.current;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setCalculating(true);
+      try {
+        const terms = await preview(order, userId);
+        if (!cancelled && version === previewVersion.current) setQuote(terms);
+      } catch (reason) {
+        if (!cancelled && version === previewVersion.current)
+          setError(reason instanceof ApiError && messages[reason.code] || "Не удалось получить условия. Повторите запрос.");
+      } finally {
+        if (!cancelled && version === previewVersion.current) setCalculating(false);
+      }
+    }, 500);
+    return () => { cancelled = true; clearTimeout(timer); setCalculating(false); };
+  }, [order, userId, pending, receipt, closed, busy, quote, error, selectionWaiting, autoPreview, noShares]);
+
   function edit(change: Partial<Order>) {
+    previewVersion.current++;
+    setCalculating(false);
     setOrder({ ...order, ...change });
     setQuote(null);
     setError("");
   }
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent, confirm = false) {
     event.preventDefault();
+    if (confirm !== !!quote || calculating || noShares) return;
     if (busy || zero || selectionWaiting || (closed && !pending)) return;
     if (!positive(order.quantity)) {
       setError("Введите целое число от 1 до 9223372036854775807 без ведущих нулей.");
       return;
     }
+    const version = ++previewVersion.current;
     setBusy(true);
     setError("");
     let result: Receipt;
     try {
       if (!quote) {
-        setQuote(await preview(order, userId));
+        const terms = await preview(order, userId);
+        if (version === previewVersion.current) setQuote(terms);
         return;
       }
       const attempt = pending ?? {
@@ -121,6 +155,7 @@ function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, sto
       setPending(attempt);
       result = await execute(quote, attempt.key, userId);
     } catch (reason) {
+      if (!quote && version !== previewVersion.current) return;
       const failure = reason instanceof ApiError ? reason : new ApiError("UNKNOWN", undefined, true);
       const sessionError = failure.code === "AUTH_REQUIRED" || failure.code === "SESSION_CHANGED";
       if (quote && (failure.uncertain || (pending && sessionError))) {
@@ -145,7 +180,8 @@ function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, sto
   if (receipt) return (
     <section className="trade">
       <div role="status">
-        <h2>{buy ? "Покупка выполнена" : "Продажа выполнена"}</h2>
+        <Roflik mood={receipt.side === 'BUY' ? 'buy' : 'sell'} />
+        <h2>{receipt.side === 'BUY' ? "Покупка выполнена" : "Продажа выполнена"}</h2>
         <Terms quote={receipt} />
         <p>Баланс после сделки — {receipt.balance} туг.<br />Осталось долей — {receipt.position}</p>
       </div>
@@ -155,37 +191,65 @@ function TradeEditor({ eventId, userId, closed, onExecuted, onOutcomeChange, sto
       }} type="button">Новая сделка</button>}
     </section>
   );
-  if (closed && !pending) return <p role="status">Торги закрыты.</p>;
+  if (closed && !pending) return <p className="trade-closed" role="status">Торги закрыты.</p>;
 
   return (
-    <form className="trade" aria-label="Торговля долями" onSubmit={submit}>
+    <form className="trade" aria-label="Торговля долями" onSubmit={e => void submit(e)}>
+      <div className="order-top"><h2>Сделка</h2>
+        {balance !== undefined && <span>Баланс <b>{balance} туг.</b></span>}
+      </div>
       <fieldset disabled={busy || !!pending}>
         <legend>Операция</legend>
         {(["BUY", "SELL"] as const).map(side =>
           <button key={side} type="button" aria-pressed={side === order.side}
             onClick={() => edit({ side, quantity: "" })}>{side === "BUY" ? "Купить" : "Продать"}</button>)}
       </fieldset>
-      <fieldset disabled={busy || !!pending}>
-        <legend>Исход</legend>
+      <fieldset className="trade-outcomes" disabled={!!pending || (busy && !!quote)}>
+        <legend>{quoteTitle ?? 'Исход'}</legend>
         {(["YES", "NO"] as const).map(outcome =>
-          <button key={outcome} type="button" aria-pressed={outcome === order.outcome}
-            onClick={() => { edit({ outcome }); onOutcomeChange?.(outcome); }}>{outcome === "YES" ? "Да" : "Нет"}</button>)}
+          <button key={outcome} type="button" aria-label={outcome === 'YES' ? 'Да' : 'Нет'}
+            aria-describedby={rates ? 'rate-' + outcome : undefined} aria-pressed={outcome === order.outcome}
+            onClick={() => {
+              if (order.outcome === outcome) return;
+              edit({ outcome, ...(onOutcomeChange ? { quantity: '' } : {}) });
+              onOutcomeChange?.(outcome);
+            }}>
+            {outcome === 'YES' ? 'Да' : 'Нет'}
+            {rates && <b id={'rate-' + outcome} key={rates[outcome]}>{rates[outcome]}</b>}
+          </button>)}
       </fieldset>
+      {noShares ? <p className="no-shares" role="status">У вас нет долей «{order.outcome === 'YES' ? 'Да' : 'Нет'}» для продажи.</p> : <>
       <label>{buy ? "Сумма в тугриках" : "Количество долей"}
-        <input inputMode="numeric" autoComplete="off" disabled={busy || !!pending}
+        <input placeholder="0" inputMode="numeric" autoComplete="off" disabled={busy || !!pending}
           value={order.quantity} onChange={e => edit({ quantity: e.target.value })} />
       </label>
+      {!buy && available && <span className="available-shares">Доступно долей · {available}</span>}
+      {rates && <div className="trade-shortcuts">
+        {[10, 50, 100].map(step => {
+          const next = String((positive(order.quantity) ? BigInt(order.quantity) : 0n) + BigInt(step));
+          return <button key={step} type="button" disabled={busy || !!pending || !positive(next) || (available !== undefined && BigInt(next) > BigInt(available))}
+            onClick={() => edit({ quantity: next })}>+{step}</button>;
+        })}
+        <button type="button" disabled={busy || !!pending || !positive(available)}
+          onClick={() => edit({ quantity: available })}>Макс.</button>
+      </div>}
       <div aria-live="polite">
+        {rates && !quote && <p className="order-hint">{calculating ? 'Рассчитываем условия…' : buy
+          ? 'Введите сумму, чтобы узнать выплату и прибыль. Списание только после подтверждения.'
+          : 'Введите количество долей, чтобы узнать выручку до подтверждения.'}</p>}
         {quote && !selectionWaiting && <Terms quote={quote} />}
         {!selectionWaiting && quote?.side === "BUY" && quote.zeroProfit && <p>Даже при выигрыше прибыль составит 0 тугриков.</p>}
         {!selectionWaiting && zero && <p>{messages.ZERO_PROCEEDS}</p>}
         {pending && !busy && <p>Результат неизвестен. Повтор отправит ту же заявку без двойного списания.</p>}
       </div>
       {error && <div role="alert" className="form-message">{error}</div>}
-      {!zero && <button className="primary-button" disabled={busy || selectionWaiting} type="submit">
+      {!zero && <button key={quote ? 'confirm' : 'preview'} className="primary-button"
+        disabled={busy || calculating || selectionWaiting} type={quote ? 'button' : 'submit'}
+        onClick={quote ? e => void submit(e, true) : undefined}>
         {busy ? "Отправляем…" : pending ? "Повторить запрос" : !quote ? "Рассчитать"
           : buy ? "Подтвердить покупку" : "Подтвердить продажу"}
       </button>}
+      </>}
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { Roflik, Skeleton } from './MarketFeedback';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { AuthPage } from "./AuthPage";
@@ -8,6 +9,7 @@ import { PendingResults } from "./PendingResults";
 import { AccountPositions } from "./AccountPositions";
 import { AccountEvents } from "./AccountEvents";
 import "./styles.css";
+import { Guide } from "./Landing";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
 
@@ -153,6 +155,7 @@ export function App() {
       setLogoutBusy(false);
     }
   }
+  const eventPage = location.pathname.startsWith("/events/") && location.pathname !== "/events/new";
   const authenticated = (user: User) => {
     sessionVersion.current++;
     setSession(remoteChanged.current ? { status: "loading" } : { status: "signed-in", user });
@@ -160,15 +163,18 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className={location.pathname === "/account" ? "site-header account-header" : "site-header"}>
+      <header className={location.pathname === "/account" ? "site-header account-header" : location.pathname === "/" || eventPage ? "site-header home-header" : "site-header"}>
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
         {location.pathname === "/account" && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
         <nav aria-label="Основная навигация">
+          {eventPage && <Link className="desk-feed" to="/">События</Link>}
+          {location.pathname === "/" && <Guide />}
           {session.status === "signed-in" ? (
             <>
+              {eventPage && <Link className="join desk-create" to="/events/new">+ Создать событие</Link>}
               {location.pathname === "/account" && <>
                 <Link className="account-header-create" to="/events/new">+ Создать событие</Link>
                 <span className="account-header-balance" aria-label="Баланс">◉ {session.user.balance}</span>
@@ -184,7 +190,11 @@ export function App() {
               </button>}
             </>
           ) : session.status === "guest" ? (
-            <Link to="/login">Войти</Link>
+            location.pathname === "/" ? <>
+              <Link to="/login">Войти</Link>
+              <Link className="join" to="/register">Создать аккаунт</Link>
+            </> : location.pathname === "/login" || location.pathname === "/register"
+              ? <Link to="/">К событиям →</Link> : <Link to="/login">Войти</Link>
           ) : null}
         </nav>
       </header>
@@ -195,10 +205,11 @@ export function App() {
       )}
       {session.status === "loading" ? (
         <main id="main-content" tabIndex={-1} className="status-page">
-          <p role="status">Проверяем сессию…</p>
+          <Skeleton layout="session" label="Проверяем сессию…" />
         </main>
       ) : session.status === "unavailable" ? (
         <main id="main-content" tabIndex={-1} className="status-page">
+          <Roflik mood="error"/>
           <p role="alert">Не удалось проверить сессию. Проверьте соединение.</p>
           <button
             className="primary-button"
@@ -223,6 +234,7 @@ export function App() {
         path="/events/:id"
         element={
           <Events
+            balance={session.status === "signed-in" ? session.user.balance : undefined}
             userId={session.status === "signed-in" && !logoutBusy ? session.user.id : undefined}
             onTradeExecuted={() => void refreshAfterTrade()}
             onSessionChanged={reconcileSession}
@@ -277,7 +289,8 @@ export function App() {
             path="*"
             element={
               <main id="main-content" tabIndex={-1} className="page-shell">
-                <div className="content-card">
+                <div className="content-card market-state">
+                  <Roflik mood="missing"/>
                   <h1>Страница не найдена</h1>
                   <Link to="/">Вернуться к ленте</Link>
                 </div>

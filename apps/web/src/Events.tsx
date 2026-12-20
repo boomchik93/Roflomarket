@@ -1,9 +1,13 @@
+import { PersonalResult } from './PersonalResult';
+import { Countdown, Roflik, Skeleton } from './MarketFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { TradeForm } from './TradeForm';
+import { EventDesk } from './EventDesk';
 import { EventControls } from './EventControls';
 import { watchQuotes } from './quoteStream';
 import './events.css';
+import { Spotlight } from './Landing';
+import { MarketArt } from './MarketArt';
 
 type Side = 'YES' | 'NO';
 type Ratio = { numerator: string; denominator: string };
@@ -35,27 +39,13 @@ function coefficient(ratio: Ratio) {
   return '×' + value / 100n + ',' + String(value % 100n).padStart(2, '0');
 }
 
-export function EventCard({ event, search = '', detail = false, stale = false }: {
-  event: MarketEvent; search?: string; detail?: boolean; stale?: boolean;
-}) {
+function OutcomeLinks({ event, search, detail }: { event: MarketEvent; search: string; detail: boolean }) {
   const params = new URLSearchParams(search);
   const selected = params.get('outcome');
   const href = '/events/' + event.id;
   const quotes = event.quotes;
-  const time = event.closedAt ?? event.closesAt;
-  const Heading = detail ? 'h1' : 'h2';
-  return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
-    <div className="event-meta">
-      <span className={'status ' + event.status}>{statuses[event.status]}</span>
-      <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>
-    </div>
-    <Heading>{detail ? event.question : <Link to={href + search}>{event.question}</Link>}</Heading>
-    {detail && <><h2>Условие результата</h2><p>{event.resolutionCriteria}</p></>}
-    {event.outcome && <strong>Итог — {labels[event.outcome]}</strong>}
-    {event.status === 'CANCELLED' && <p>Событие отменено. Торги закрыты.</p>}
-    {event.status === 'AWAITING_OUTCOME' && <p>Торги закрыты. Ждём решения автора.</p>}
-    {event.status === 'OPEN' && quotes && <>
-      <div className="quote-title">{stale ? 'Последние известные котировки' : 'Текущие котировки'}</div>
+  if (!quotes) return null;
+  return <>
       <div className="outcomes">{(['YES','NO'] as const).map(side => {
         const query = new URLSearchParams(params);
         query.set('outcome', side);
@@ -64,11 +54,44 @@ export function EventCard({ event, search = '', detail = false, stale = false }:
         </Link>;
       })}</div>
       {detail && <p className="quote-note">Итоговый коэффициент зависит от суммы покупки. Выбор исхода не списывает средства.</p>}
+  </>;
+}
+
+export function EventCard({ event, search = '', detail = false, stale = false, desk = false }: {
+  desk?: boolean;
+  event: MarketEvent; search?: string; detail?: boolean; stale?: boolean;
+}) {
+  const href = '/events/' + event.id;
+  const time = event.closedAt ?? event.closesAt;
+  const Heading = detail ? 'h1' : 'h2';
+  return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
+    <div className="event-meta">
+      <span className={'status ' + event.status}>{statuses[event.status]}</span>
+      {desk ? event.status === 'OPEN' && <Countdown closesAt={event.closesAt}/> : <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>}
+    </div>
+    <Heading>{detail ? event.question : <>
+      <MarketArt small question={event.question}/>
+      <Link to={href + search}>{event.question}</Link>
+    </>}</Heading>
+    {desk && <div className="event-byline">
+      {event.creatorLogin && <span>Автор · <b>{event.creatorLogin}</b></span>}
+      <time dateTime={time}>{event.status === 'OPEN' ? 'Закрытие' : 'Торги закрыты'} · {date.format(new Date(time))}</time>
+    </div>}
+    {detail && <><h2>Условие результата</h2><p>{event.resolutionCriteria}</p></>}
+    {event.outcome && <strong>Итог — {labels[event.outcome]}</strong>}
+    {event.status === 'CANCELLED' && <p>Событие отменено. Торги закрыты.</p>}
+    {event.status === 'AWAITING_OUTCOME' && <p>Торги закрыты. Ждём решения автора.</p>}
+    {!desk && event.status === 'OPEN' && event.quotes && <>
+      <div className="quote-heading">
+      <div className="quote-title">{stale ? 'Последние известные котировки' : 'Текущие котировки'}</div>
+      <Countdown closesAt={event.closesAt}/>
+      </div>
+      <OutcomeLinks event={event} search={search} detail={detail}/>
     </>}
-    <div className="event-footer">
+    {!desk && <div className="event-footer">
       {event.creatorLogin && <span className="event-author">Автор: {event.creatorLogin}</span>}
       {!detail && <Link className="more" to={href + search}>Подробнее <span aria-hidden="true">→</span></Link>}
-    </div>
+    </div>}
   </article>;
 }
 
@@ -76,12 +99,34 @@ function FilterMenu({ name, label, value, options }: { name: string; label: stri
   const [selected, setSelected] = useState(value);
   const details = useRef<HTMLDetailsElement>(null);
   const current = options.find(option => option.value === selected) ?? options[0];
+  useEffect(() => {
+    function closeOutside(event: Event) {
+      const menu = details.current;
+      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+    };
+  }, []);
   return <details className="filter-menu" ref={details} onToggle={event => {
     const currentMenu = event.currentTarget;
     if (currentMenu.open) currentMenu.closest('form')?.querySelectorAll<HTMLDetailsElement>('details.filter-menu').forEach(menu => {
       if (menu !== currentMenu) menu.open = false;
     });
   }} onKeyDown={event => {
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      const menu = event.currentTarget;
+      menu.open = true;
+      const buttons = Array.from(menu.querySelectorAll('button'));
+      const i = buttons.indexOf(event.target as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : i < 0 ? options.indexOf(current) : (i + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+    }
     if (event.key === 'Escape' && details.current?.open) {
       details.current.open = false;
       details.current.querySelector('summary')?.focus();
@@ -120,10 +165,10 @@ export async function fetchEvents(path: string, signal: AbortSignal): Promise<St
     ? body : 'error';
 }
 
-export function EventView({ state, search, retry, stale }: { state: State; search: string; retry: () => void; stale?: boolean }) {
-  if (state === 'loading') return <p role="status">Загружаем события…</p>;
-  if (state === 'error') return <div role="alert">Не удалось загрузить данные. <button onClick={retry}>Повторить</button></div>;
-  if (state === 'missing') return <h1>Событие не найдено</h1>;
+export function EventView({ state, search, retry, stale, detail }: { detail?: boolean; state: State; search: string; retry: () => void; stale?: boolean }) {
+  if (state === 'loading') return <Skeleton layout={detail ? 'detail' : 'feed'} label={detail ? 'Загружаем событие…' : 'Загружаем события…'} />;
+  if (state === 'error') return <div className="market-state" role="alert"><Roflik mood="error"/>Не удалось загрузить данные. <button onClick={retry}>Повторить</button></div>;
+  if (state === 'missing') return <div className="market-state"><Roflik mood="missing"/><h1>Событие не найдено</h1></div>;
   if (!('items' in state)) return <EventCard detail event={state} search={search} stale={stale} />;
   const params = new URLSearchParams(search);
   const page = Number(params.get('page') || 1);
@@ -133,7 +178,7 @@ export function EventView({ state, search, retry, stale }: { state: State; searc
     return '/?' + next;
   };
   return <>
-    {!state.items.length && <p role="status">Событий не найдено. <Link to="/">Показать все события</Link></p>}
+    {!state.items.length && <p className="market-state" role="status"><Roflik mood="empty"/>Событий не найдено. <Link to="/">Показать все события</Link></p>}
     <div className="event-grid">{state.items.map(event => <EventCard key={event.id} event={event} search={search} stale={stale} />)}</div>
     {(page > 1 || state.hasMore) && <nav aria-label="Страницы">
       {page > 1 && <Link to={link(page-1)}>← Назад</Link>} Страница {page}
@@ -142,9 +187,9 @@ export function EventView({ state, search, retry, stale }: { state: State; searc
   </>;
 }
 
-export function Events({ guest = false, userId, onTradeExecuted, onSessionChanged }: { guest?: boolean; userId?: string; onTradeExecuted?: () => void; onSessionChanged?: () => void }) {
+export function Events({ guest = false, balance, userId, onTradeExecuted, onSessionChanged }: { balance?: string; guest?: boolean; userId?: string; onTradeExecuted?: () => void; onSessionChanged?: () => void }) {
   const { id } = useParams();
-  const { search, hash, pathname } = useLocation();
+  const { search, hash } = useLocation();
   const navigate = useNavigate();
   const detail = id !== undefined;
   const params = new URLSearchParams(search);
@@ -225,13 +270,19 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
     const timer = setTimeout(() => refresh.current(), Math.min(2147483647, Math.max(5000, next - Date.now() + 500)));
     return () => clearTimeout(timer);
   }, [result, detail, hash, path]);
-  return <main id="main-content" tabIndex={-1} className="events">
+  const item = detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) ? result.state : null;
+  return <main id="main-content" tabIndex={-1} className={detail ? 'events event-page' : 'events home'}>
     {detail ? <Link className="back" to={'/' + feed + '#' + id}>← К списку событий</Link> : <>
+      {!feed && result?.path === path && typeof result.state === 'object' && 'items' in result.state &&
+        <Spotlight events={result.state.items} />}
       <div className="feed-heading">
         <h1>Лента событий</h1>
-        {guest && <Link to="/register">Создать аккаунт</Link>}
-        {!guest && <Link to="/events/new">Создать событие</Link>}
+        {live === 'current' && <span className="live-tag">Обновляется онлайн</span>}
+        {!guest && <Link className="create-link" to="/events/new"><span aria-hidden="true">＋ </span>Создать событие</Link>}
       </div>
+      {params.get('filter') !== 'finished' && <p className="feed-tip">{guest
+        ? 'Выберите «Да» или «Нет», чтобы открыть условия. Для расчёта в игровых тугриках войдите в аккаунт.'
+        : 'Выберите «Да» или «Нет» и укажите сумму. Тугрики спишутся только после подтверждения.'}</p>}
       <form key={feed} role="search" onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
@@ -239,29 +290,32 @@ export function Events({ guest = false, userId, onTradeExecuted, onSessionChange
         data.forEach((value, key) => query.set(key, String(value)));
         navigate('/?' + query);
       }}>
-        <input type="search" name="q" maxLength={200} aria-label="Поиск событий" placeholder="Поиск событий" defaultValue={params.get('q') ?? ''} />
+        <label className="search-field">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/>
+          </svg>
+          <input type="search" name="q" maxLength={200} aria-label="Поиск событий" placeholder="Поиск событий" defaultValue={params.get('q') ?? ''} />
+        </label>
         <FilterMenu name="filter" label="Статус" value={params.get('filter') ?? 'all'} options={[{ value: 'all', label: 'Все события' }, { value: 'open', label: 'Открытые' }, { value: 'finished', label: 'Завершённые' }]} />
         <FilterMenu name="sort" label="Сортировка" value={params.get('sort') ?? 'soon'} options={[{ value: 'soon', label: 'Сначала ближайшие' }, { value: 'late', label: 'Сначала поздние' }]} />
         <button>Применить</button>
       </form>
+      {feed && <Link className="reset-feed" to="/">Сбросить фильтры</Link>}
     </>}
     {live !== 'current' && <p role="status">{live === 'connecting' ? 'Подключаем обновления котировок…'
       : live === 'refreshing' ? 'Обновляем котировки…'
       : live === 'offline' ? 'Связь потеряна. Котировки могут устареть. Восстанавливаем соединение…'
       : 'Не удалось обновить котировки. Повторяем запрос…'}</p>}
-    <EventView state={result?.path === path ? result.state : 'loading'} search={search} retry={() => refresh.current()} stale={live !== 'current'} />
-    {detail && userId && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && result.state.creatorId === userId &&
-      <EventControls key={userId + ':' + result.state.id + ':' + result.state.status} event={result.state} userId={userId} onChanged={() => refresh.current()} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged} />}
-    {detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) && (
-      userId ? <TradeForm eventId={result.state.id} userId={userId} closed={result.state.status !== 'OPEN'}
-        initialOutcome={new URLSearchParams(search).get('outcome') === 'NO' ? 'NO' : 'YES'}
-        onOutcomeChange={outcome => {
-          const next = new URLSearchParams(search);
-          next.set('outcome', outcome);
-          navigate({ pathname, search: '?' + next, hash }, { replace: true });
-        }}
-        onExecuted={() => { refresh.current(); onTradeExecuted?.(); }} />
-        : result.state.status === 'OPEN' && <p><Link to="/login" state={{ from: pathname + search }}>Войдите, чтобы торговать</Link></p>
-    )}
+    {item ? <EventDesk key={item.id + ':' + userId} event={item} userId={userId} balance={balance}
+      rates={item.quotes ? { YES: coefficient(item.quotes.YES.multiplier), NO: coefficient(item.quotes.NO.multiplier) } : null}
+      stale={live !== 'current'} onExecuted={() => { refresh.current(); onTradeExecuted?.(); }}
+      guestChoices={<OutcomeLinks event={item} search={search} detail/>}>
+      <EventCard event={item} detail desk/>
+      {userId && item.status === 'RESOLVED' && (item.outcome === 'YES' || item.outcome === 'NO') &&
+        <PersonalResult eventId={item.id} userId={userId} winner={item.outcome}/>}
+      {userId && item.creatorId === userId && <EventControls key={item.status} event={item} userId={userId}
+        onChanged={() => refresh.current()} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged}/>}
+    </EventDesk> : <EventView detail={detail} state={result?.path === path ? result.state : 'loading'}
+      search={search} retry={() => refresh.current()} stale={live !== 'current'} />}
   </main>;
 }
