@@ -1,0 +1,13 @@
+services:
+  migrate:
+    build:
+      context: .
+      args:
+        VITE_BASE_PATH: /roflomarket/
+  app:
+    build:
+      context: .
+      args:
+        VITE_BASE_PATH: /roflomarket/
+    ports:
+      - '127.0.0.1:${ROFLO_PORT:-23347}:3000'

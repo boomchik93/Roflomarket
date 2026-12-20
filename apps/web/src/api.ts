@@ -14,7 +14,7 @@ export class ApiError extends Error {
 export async function request(path: string, options?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`${import.meta.env.BASE_URL}api${path}`, {
       credentials: "same-origin",
       ...options,
       headers: { "Content-Type": "application/json", ...options?.headers },

@@ -1,5 +1,5 @@
 export function watchQuotes(refresh: (id?: string, statusChanged?: boolean) => void, offline: () => void) {
-  const url = new URL('/api/quotes', window.location.href);
+  const url = new URL(`${import.meta.env.BASE_URL}api/quotes`, window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   let socket: WebSocket | undefined;
   let timer: ReturnType<typeof setTimeout>;

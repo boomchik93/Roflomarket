@@ -109,7 +109,7 @@ function validEvent(event: MarketEvent) {
   });
 }
 export async function fetchEvents(path: string, signal: AbortSignal): Promise<State> {
-  const res = await fetch('/api' + path, { signal });
+  const res = await fetch(import.meta.env.BASE_URL + 'api' + path, { signal });
   if (!res.ok) {
     if (path.startsWith('/events/') && [400,404].includes(res.status)) return 'missing';
     return 'error';
