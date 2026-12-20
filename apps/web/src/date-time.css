@@ -11,12 +11,16 @@
 .deadline button:enabled:hover, .deadline .calendar-toggle[aria-expanded=true] { background: var(--winter-tint, #f5e8eb); }
 .calendar {
   position: absolute; z-index: 8; right: 0; top: calc(100% + 8px);
-  width: min(358px, 100vw - 32px); padding: 16px;
-  max-height: calc(100dvh - 88px); overflow: auto; overscroll-behavior: contain;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  --calendar-padding: 16px;
+  width: min(358px, 100vw - 32px);
+  max-height: calc(100dvh - var(--site-footer-height, 43px) - 24px);
   border: 1px solid var(--color-border); border-radius: 20px; background: white;
   box-shadow: 0 16px 48px var(--winter-shadow, #570f1d21), 0 3px 8px var(--winter-shadow-soft, #570f1d0a);
   font-size: 14px; font-variant-numeric: tabular-nums; scroll-margin-block: 12px;
 }
+.calendar-dates { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--calendar-padding) var(--calendar-padding) 8px; }
+.calendar-footer { position: relative; padding: 0 var(--calendar-padding) var(--calendar-padding); border-top: 1px solid var(--color-border); }
 .calendar.above { bottom: calc(100% + 8px); top: auto; }
 .month-bar, .shortcuts, .calendar-time, .calendar-actions { display: flex; align-items: center; gap: 6px; }
 .month-bar strong { margin-right: auto; padding-left: 6px; font-size: 18px; }
@@ -33,7 +37,7 @@
 .calendar .calendar-grid [aria-pressed=true]:hover, .calendar-actions button:last-child:hover { background: var(--winter-accent-hover, #84243a); }
 .shortcuts button { background: var(--color-surface); flex: 1 0 auto; font-size: 13px; font-weight: 600; min-height: 34px; }
 .shortcuts [aria-pressed=true] { background: var(--winter-tint, #f5e8eb); box-shadow: inset 0 0 0 1px var(--color-border); }
-.calendar-time { margin: 14px 0 10px; padding-top: 12px; border-top: 1px solid var(--color-border); font-weight: 600; }
+.calendar-time { margin: 10px 0 0; font-weight: 600; }
 .calendar-time span { margin-right: auto; }
 .time-field { position: relative; }
 .calendar-time .time-field input {
@@ -68,5 +72,5 @@
 .calendar-actions button { min-height: 40px; padding: 0 10px; }
 .calendar-actions button:last-child { padding: 0 26px; }
 @media (max-width: 520px) {
-  .calendar { left: 50%; right: auto; transform: translateX(-50%); padding: 12px; }
+  .calendar { left: 50%; right: auto; transform: translateX(-50%); --calendar-padding: 12px; }
 }

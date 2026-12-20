@@ -114,12 +114,14 @@ body:has(.event-page) { background: var(--winter-page, #faf8f8); min-width: 0; }
   .order-panel { position:static; }
   .order-launch { position:fixed; bottom:var(--site-footer-height); left:0; right:0; padding:12px var(--site-gutter); z-index: 6; background:white; box-shadow:0 -4px 20px var(--winter-shadow-soft, #48112610); }
   .order-launch button { width:100%; font-weight:650; }
-  .order-panel dialog:modal { position:fixed; inset:auto 0 0; max-height: 92dvh; overflow-y:auto; overscroll-behavior:contain; border-radius:20px 20px 0 0; }
+  .order-panel dialog:modal { position:fixed; inset:auto 0 0; max-height: 92dvh; overflow-y:auto; overscroll-behavior:contain; border-radius:20px 20px 0 0; background:white; }
   .order-panel dialog::backdrop { background:var(--winter-backdrop, #26091488); }
   body:has(.order-panel dialog:modal) { overflow:hidden; }
   .order-body { padding:20px 18px calc(22px + env(safe-area-inset-bottom)); }
-  .order-body .order-close { position:absolute; right:12px; top:12px; background:var(--winter-tint, #f6f1f2); border:0; min-height:36px; width:36px; color:var(--red); padding:0; font-size:24px; }
-  .order-top { padding-right:42px; }
+  .order-panel .order-body { padding-top: 12px; border: 0; border-radius: 0; box-shadow: none; }
+  .order-sheet-header { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 14px 8px 18px; border-bottom:1px solid var(--winter-border-soft, #e8dee1); background:white; font-size:20px; font-weight:750; }
+  .order-sheet-header .order-close { background:var(--winter-tint, #f6f1f2); border:0; min-height:44px; width:44px; color:var(--red); padding:0; font-size:24px; }
+  .order-panel .order-top h2 { display:none; }
   .event-page .event-story .detail h1 { font-size:26px; }
 }
 html:has(.event-page) { background: var(--winter-page, #faf8f8); }

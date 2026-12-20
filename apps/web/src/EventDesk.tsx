@@ -55,8 +55,11 @@ function TradePanel({ children, mobileLabel, rates, positionSummary }: {
     <dialog open={!mobile || undefined} ref={panel} aria-label="Сделка" onClick={e => {
       if (mobile && e.target === e.currentTarget) e.currentTarget.close();
     }}>
+      {mobile && <div className="order-sheet-header">
+        <span aria-hidden="true">Сделка</span>
+        <button className="order-close" type="button" aria-label="Закрыть панель" onClick={() => panel.current?.close()}>×</button>
+      </div>}
       <div className="order-body">
-        {mobile && <button className="order-close" aria-label="Закрыть панель" onClick={() => panel.current?.close()}>×</button>}
         {children}
       </div>
     </dialog>

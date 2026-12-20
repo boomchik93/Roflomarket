@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ApiError, getSession, login, register, type User } from "./api";
 import { beginAuthenticationChange } from "./authEvents";
 import { ThemeRoflik } from "./MarketFeedback";
 
 type FieldErrors = { login?: string; password?: string };
 
-function safeDestination(value: unknown): string {
+export function authDestination(state: { from?: unknown } | null): string {
+  const value = state?.from;
   return typeof value === "string" &&
     value.startsWith("/") &&
     !value.startsWith("//") &&
@@ -34,11 +35,8 @@ export function AuthPage({
   mode: "login" | "register";
   onAuthenticated: (user: User) => void;
 }) {
-  const navigate = useNavigate();
   const location = useLocation();
-  const destination = safeDestination(
-    (location.state as { from?: unknown } | null)?.from,
-  );
+  const destination = authDestination(location.state);
   const [loginValue, setLoginValue] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -49,17 +47,12 @@ export function AuthPage({
   const [showPassword, setShowPassword] = useState(false);
   const isRegister = mode === "register";
 
-  function finish(user: User) {
-    onAuthenticated(user);
-    navigate(destination, { replace: true });
-  }
-
   async function checkSession(): Promise<boolean> {
     try {
       const current = await getSession();
       if (!current) return false;
       if (current.login.toLowerCase() === loginValue.trim().toLowerCase())
-        finish(current);
+        onAuthenticated(current);
       else {
         setOtherUser(current);
         setMessage(
@@ -82,7 +75,7 @@ export function AuthPage({
     setBusy(true);
     const finishAuthenticationChange = await beginAuthenticationChange();
     try {
-      finish(
+      onAuthenticated(
         await (isRegister ? register : login)(loginValue.trim(), password),
       );
     } catch (error) {
@@ -137,7 +130,7 @@ export function AuthPage({
     setMessage("");
     const finishAuthenticationChange = await beginAuthenticationChange();
     try {
-      finish(await login(loginValue.trim(), password));
+      onAuthenticated(await login(loginValue.trim(), password));
     } catch (error) {
       if (
         error instanceof ApiError &&
@@ -162,19 +155,10 @@ export function AuthPage({
 
   return (
     <main id="main-content" tabIndex={-1} className="auth-layout">
-      <section className="auth-intro" aria-label="О проекте">
-        <div>
-          <ThemeRoflik className="auth-roflik" />
-          <p className="intro-label">ПРОГНОЗЫ ВМЕСТЕ С ДРУЗЬЯМИ</p>
-          <h1>Ставь на обещания друзей.</h1>
-          <p>Выбирай исход и следи за событиями. Только игровые тугрики.</p>
-        </div>
-        <p className="intro-footer">Игровая валюта · Настоящие эмоции</p>
-      </section>
       <section className="auth-side">
         <div className="auth-card">
           <p className="eyebrow">РОФЛ-МАРКЕТ</p>
-          <h2>{isRegister ? "Создать аккаунт" : "Добро пожаловать!"}</h2>
+          <h1>{isRegister ? "Создать аккаунт" : "Добро пожаловать!"}</h1>
           <p className="auth-subtitle">
             {isRegister
               ? "Придумайте логин и пароль, чтобы присоединиться."
@@ -262,10 +246,7 @@ export function AuthPage({
               <button
                 className="primary-button"
                 type="button"
-                onClick={() => {
-                  onAuthenticated(otherUser);
-                  navigate("/account", { replace: true });
-                }}
+                onClick={() => onAuthenticated(otherUser)}
               >
                 Продолжить как {otherUser.login}
               </button>
@@ -298,6 +279,15 @@ export function AuthPage({
             </Link>
           </p>
         </div>
+      </section>
+      <section className="auth-intro" aria-label="О проекте">
+        <div>
+          <ThemeRoflik className="auth-roflik" />
+          <p className="intro-label">ПРОГНОЗЫ ВМЕСТЕ С ДРУЗЬЯМИ</p>
+          <p className="auth-tagline">Ставь на обещания друзей.</p>
+          <p>Выбирай исход и следи за событиями. Только игровые тугрики.</p>
+        </div>
+        <p className="intro-footer">Игровая валюта · Настоящие эмоции</p>
       </section>
     </main>
   );

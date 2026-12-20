@@ -1,7 +1,7 @@
 import { Roflik, Skeleton } from './MarketFeedback';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { AuthPage } from "./AuthPage";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { AuthPage, authDestination } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
@@ -20,26 +20,22 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged }: {
-  session: Session;
+function Account({ user, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged }: {
+  user: User;
   showPrivateData: boolean;
   positionsVersion: number;
   activity: "positions" | "created";
   setActivity: (value: "positions" | "created") => void;
   onSessionChanged: () => void;
 }) {
-  const location = useLocation();
-  if (session.status === "guest")
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  if (session.status !== "signed-in") return null;
   return (
     <main id="main-content" tabIndex={-1} className="page-shell account-page">
       <div className="account-overview">
         <section className="account-profile" aria-label="Профиль">
-          <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
+          <div className="account-avatar" aria-hidden="true">{user.login.slice(0, 1).toUpperCase()}</div>
           <div className="account-identity">
             <p>Личный кабинет</p>
-            <h1>{session.user.login}</h1>
+            <h1>{user.login}</h1>
           </div>
         </section>
         {showPrivateData && <section className="account-wallet snow-capped" aria-labelledby="account-balance-label">
@@ -50,12 +46,12 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
           </div>
           <div>
             <h2 id="account-balance-label">Доступный баланс</h2>
-            <p><strong>{session.user.balance}</strong> <span>тугриков</span></p>
+            <p><strong>{user.balance}</strong> <span>тугриков</span></p>
           </div>
         </section>}
       </div>
       {showPrivateData && <>
-        <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
+        <PendingResults accountId={user.id} onSessionChanged={onSessionChanged} />
         <div className="account-activity">
           <section className="account-panel" aria-labelledby="account-events-heading">
             <h2 id="account-events-heading">События и позиции</h2>
@@ -64,10 +60,10 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
               <button type="button" aria-pressed={activity === "created"} onClick={() => setActivity("created")}>Созданные</button>
             </div>
             {activity === "positions"
-              ? <AccountPositions key={positionsVersion} accountId={session.user.id} onSessionChanged={onSessionChanged} />
-              : <AccountEvents accountId={session.user.id} onSessionChanged={onSessionChanged} />}
+              ? <AccountPositions key={positionsVersion} accountId={user.id} onSessionChanged={onSessionChanged} />
+              : <AccountEvents accountId={user.id} onSessionChanged={onSessionChanged} />}
           </section>
-          <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
+          <OperationHistory accountId={user.id} onSessionChanged={onSessionChanged} />
         </div>
       </>}
     </main>
@@ -77,7 +73,6 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
 export function App() {
   const atmosphere = useAtmosphere();
   const location = useLocation();
-  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const header = useRef<HTMLElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -86,7 +81,6 @@ export function App() {
   const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const logoutRequested = useRef(false);
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
@@ -115,15 +109,8 @@ export function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (!logoutRequested.current || logoutBusy) return;
-    if (session.status === "guest") {
-      logoutRequested.current = false;
-      setLogoutError("");
-      navigate("/login", { replace: true });
-    } else if (session.status === "signed-in") {
-      logoutRequested.current = false;
-    }
-  }, [session.status, logoutBusy, navigate]);
+    if (session.status === "guest") setLogoutError("");
+  }, [session.status]);
 
   const refreshSession = useCallback(async (background = false) => {
     const version = ++sessionVersion.current;
@@ -174,7 +161,6 @@ export function App() {
   }, [refreshSession]);
   async function signOut() {
     if (logoutBusy) return;
-    logoutRequested.current = true;
     setLogoutBusy(true);
     setLogoutError("");
     const finishAuthenticationChange = await beginAuthenticationChange();
@@ -196,8 +182,9 @@ export function App() {
   const feedPage = location.pathname === "/";
   const loginPage = location.pathname === "/login";
   const registerPage = location.pathname === "/register";
-  const publicPage = feedPage || eventPage;
-  const publicSessionError = session.status === "unavailable" && publicPage;
+  const authPage = loginPage || registerPage;
+  const user = session.status === "signed-in" ? session.user : null;
+  const brand = <><span className="brand-mark" aria-hidden="true">РМ</span><span>Рофл-маркет</span></>;
   const authenticated = (user: User) => {
     sessionVersion.current++;
     setSession(remoteChanged.current ? { status: "loading" } : { status: "signed-in", user });
@@ -205,11 +192,10 @@ export function App() {
   return (
     <SiteAtmosphere theme={atmosphere.theme}>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className="site-header home-header" ref={header}>
-        <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>
-          <span className="brand-mark">РМ</span>
-          <span>Рофл-маркет</span>
-        </Link>
+      <header className="site-header home-header" ref={header} onBlur={event => {
+        if (menuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+      }}>
+        {user ? <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>{brand}</Link> : <span className="brand">{brand}</span>}
         <button className="header-menu-toggle" type="button" ref={menuToggle} aria-expanded={menuOpen}
           aria-controls="header-navigation" onClick={() => setMenuOpen(open => !open)}>
           <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -221,12 +207,12 @@ export function App() {
         <nav className="header-nav" id="header-navigation" aria-label="Основная навигация" data-open={menuOpen}
           onClick={event => { if ((event.target as Element).closest("a")) setMenuOpen(false); }}>
           <div className="header-preferences">
-            {feedPage && <Guide />}
+            {user && feedPage && <Guide />}
             <AtmosphereToggle {...atmosphere} />
           </div>
           <div className="header-links">
-            <Link to="/" aria-current={feedPage ? "page" : eventPage ? "location" : undefined}>События</Link>
-            {session.status === "signed-in" ? <>
+            {user ? <>
+              <Link to="/" aria-current={feedPage ? "page" : eventPage ? "location" : undefined}>События</Link>
               <Link className="join" to="/events/new" aria-current={location.pathname === "/events/new" ? "page" : undefined}>
                 <span aria-hidden="true">+</span> Создать событие
               </Link>
@@ -238,13 +224,13 @@ export function App() {
                 </svg>
                 <span>Аккаунт</span>
               </Link>
-            </> : (session.status === "guest" || publicSessionError) && <>
-              <Link to="/login" aria-current={loginPage ? "page" : undefined}>Войти</Link>
-              {(feedPage || loginPage || registerPage) && <Link className="join" to="/register"
-                aria-current={registerPage ? "page" : undefined}>Создать аккаунт</Link>}
+            </> : session.status === "guest" && authPage && <>
+              <Link to="/login" state={location.state} aria-current={loginPage ? "page" : undefined}>Войти</Link>
+              <Link className="join" to="/register" state={location.state}
+                aria-current={registerPage ? "page" : undefined}>Создать аккаунт</Link>
             </>}
           </div>
-          {session.status === "signed-in" && <div className="header-session">
+          {user && <div className="header-session">
             <button className="header-button header-logout" type="button" disabled={logoutBusy} onClick={signOut}>
               {logoutBusy ? "Выходим…" : "Выйти"}
             </button>
@@ -256,15 +242,11 @@ export function App() {
           {logoutError}
         </p>
       )}
-      {publicSessionError && <div className="global-error public-session-error">
-        <span role="status">Не удалось проверить сессию. События доступны для просмотра.</span>
-        <button type="button" className="primary-button" onClick={() => void refreshSession(true)}>Попробовать снова</button>
-      </div>}
-      {session.status === "loading" && !publicPage ? (
+      {session.status === "loading" ? (
         <main id="main-content" tabIndex={-1} className="status-page">
           <Skeleton layout="session" label="Проверяем сессию…" />
         </main>
-      ) : session.status === "unavailable" && !publicSessionError ? (
+      ) : session.status === "unavailable" ? (
         <main id="main-content" tabIndex={-1} className="status-page">
           <Roflik mood="error"/>
           <p role="alert">Не удалось проверить сессию. Проверьте соединение.</p>
@@ -276,67 +258,34 @@ export function App() {
             Попробовать снова
           </button>
         </main>
-      ) : (
+      ) : !user ? (
+        authPage ? <AuthPage key={location.pathname} mode={loginPage ? "login" : "register"} onAuthenticated={authenticated} />
+          : <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />
+      ) : authPage ? <Navigate to={authDestination(location.state)} replace /> : (
         <Routes>
-          <Route path="/" element={<Events guest={session.status !== "signed-in"} />} />
+          <Route path="/" element={<Events />} />
           <Route path="/events/new" element={
-            session.status !== "signed-in"
-              ? <Navigate to="/login" state={{ from: "/events/new" }} replace />
-              : logoutBusy
-                ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
-                : <CreateEvent key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} />
+            logoutBusy
+              ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
+              : <CreateEvent key={user.id} userId={user.id} onSessionChanged={reconcileSession} />
           } />
-      <Route
-        path="/events/:id"
-        element={
-          <Events
-            balance={session.status === "signed-in" ? session.user.balance : undefined}
-            userId={session.status === "signed-in" && !logoutBusy ? session.user.id : undefined}
-            onTradeExecuted={() => void refreshAfterTrade()}
-            onSessionChanged={reconcileSession}
+          <Route
+            path="/events/:id"
+            element={<Events balance={user.balance} userId={logoutBusy ? undefined : user.id}
+              onTradeExecuted={refreshAfterTrade} onSessionChanged={reconcileSession} />}
           />
-        }
-      />
           <Route
             path="/account"
             element={
               <Account
-                key={session.status === "signed-in" ? session.user.id : "guest"}
-                session={session}
+                key={user.id}
+                user={user}
                 showPrivateData={!logoutBusy}
                 positionsVersion={positionsVersion}
                 activity={activity}
                 setActivity={setActivity}
                 onSessionChanged={reconcileSession}
               />
-            }
-          />
-          <Route
-            path="/login"
-            element={
-              session.status === "signed-in" ? (
-                <Navigate to="/account" replace />
-              ) : (
-                <AuthPage
-                  key="login"
-                  mode="login"
-                  onAuthenticated={authenticated}
-                />
-              )
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              session.status === "signed-in" ? (
-                <Navigate to="/account" replace />
-              ) : (
-                <AuthPage
-                  key="register"
-                  mode="register"
-                  onAuthenticated={authenticated}
-                />
-              )
             }
           />
           <Route

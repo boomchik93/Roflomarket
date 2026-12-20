@@ -114,62 +114,66 @@ function Calendar({ id, value, focusOnOpen, onPick }: { id: string; value: strin
     onChange={() => setError(false)} onKeyDown={e => {
       if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); apply(); }
     }}>
-    <div className="month-bar">
-      <strong aria-live="polite">{month.toLocaleString('ru', { month: 'long' })} {year}</strong>
-      {[-1, 1].map(step => <button key={step} type="button" aria-label={step < 0 ? 'Предыдущий месяц' : 'Следующий месяц'}
-        disabled={step < 0 ? dayKey(month) <= start : year === 9999 && index === 11}
-        onClick={() => {
-          const next = new Date(year, index + step, 1, 12);
-          setActiveDay(dayKey(next) < start ? today : next);
-        }}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-          <path d={step < 0 ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5'}/>
-        </svg>
-      </button>)}
+    <div className="calendar-dates">
+      <div className="month-bar">
+        <strong aria-live="polite">{month.toLocaleString('ru', { month: 'long' })} {year}</strong>
+        {[-1, 1].map(step => <button key={step} type="button" aria-label={step < 0 ? 'Предыдущий месяц' : 'Следующий месяц'}
+          disabled={step < 0 ? dayKey(month) <= start : year === 9999 && index === 11}
+          onClick={() => {
+            const next = new Date(year, index + step, 1, 12);
+            setActiveDay(dayKey(next) < start ? today : next);
+          }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d={step < 0 ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5'}/>
+          </svg>
+        </button>)}
+      </div>
+      <div className="calendar-grid" ref={grid} onKeyDown={e => {
+        const step = calendarSteps.get(e.key);
+        if (step === undefined || !(e.target instanceof HTMLButtonElement)) return;
+        e.preventDefault();
+        const current = new Date(e.target.dataset.day + 'T12:00');
+        const next = new Date(current.getFullYear(), current.getMonth(), current.getDate() + step, 12);
+        if (dayKey(next) < start || next.getFullYear() > 9999) return;
+        focusRequested.current = true;
+        setActiveDay(next);
+      }}>
+        {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day => <span key={day}>{day}</span>)}
+        {Array.from({ length: 42 }, (_, i) => {
+          const date = new Date(year, index, first + i);
+          const key = dayKey(date);
+          return <button type="button" key={key} data-day={key} disabled={key < start || date.getFullYear() > 9999}
+            tabIndex={key === dayKey(activeDay) ? 0 : -1}
+            aria-label={date.toLocaleDateString('ru', { dateStyle: 'long' })}
+            aria-current={key === start ? 'date' : undefined} aria-pressed={key === selected}
+            className={index === date.getMonth() ? '' : 'adjacent'}
+            onClick={() => chooseDay(date, true)}>
+            {date.getDate()}
+          </button>;
+        })}
+      </div>
+      <div className="shortcuts">
+        {['Сегодня', 'Завтра', 'Через неделю'].map((label, i) => {
+          const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + [0, 1, 7][i]);
+          return <button key={label} type="button" aria-pressed={selected === dayKey(date)}
+            onClick={() => chooseDay(date)}>
+            {label}
+          </button>;
+        })}
+      </div>
     </div>
-    <div className="calendar-grid" ref={grid} onKeyDown={e => {
-      const step = calendarSteps.get(e.key);
-      if (step === undefined || !(e.target instanceof HTMLButtonElement)) return;
-      e.preventDefault();
-      const current = new Date(e.target.dataset.day + 'T12:00');
-      const next = new Date(current.getFullYear(), current.getMonth(), current.getDate() + step, 12);
-      if (dayKey(next) < start || next.getFullYear() > 9999) return;
-      focusRequested.current = true;
-      setActiveDay(next);
-    }}>
-      {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day => <span key={day}>{day}</span>)}
-      {Array.from({ length: 42 }, (_, i) => {
-        const date = new Date(year, index, first + i);
-        const key = dayKey(date);
-        return <button type="button" key={key} data-day={key} disabled={key < start || date.getFullYear() > 9999}
-          tabIndex={key === dayKey(activeDay) ? 0 : -1}
-          aria-label={date.toLocaleDateString('ru', { dateStyle: 'long' })}
-          aria-current={key === start ? 'date' : undefined} aria-pressed={key === selected}
-          className={index === date.getMonth() ? '' : 'adjacent'}
-          onClick={() => chooseDay(date, true)}>
-          {date.getDate()}
-        </button>;
-      })}
-    </div>
-    <div className="shortcuts">
-      {['Сегодня', 'Завтра', 'Через неделю'].map((label, i) => {
-        const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + [0, 1, 7][i]);
-        return <button key={label} type="button" aria-pressed={selected === dayKey(date)}
-          onClick={() => chooseDay(date)}>
-          {label}
-        </button>;
-      })}
-    </div>
-    <div className="calendar-time">
-      <span>{new Date(selected + 'T12:00').toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
-      <TimeField label="Часы" limit={24} value={hour} onChange={v => { setHour(v); setError(false); }} />
-      <b>:</b>
-      <TimeField label="Минуты" limit={60} value={minute} onChange={v => { setMinute(v); setError(false); }} />
-    </div>
-    {error && <p role="alert">Укажите дату и время в будущем.</p>}
-    <div className="calendar-actions">
-      <button type="button" onClick={() => onPick('')}>Очистить</button>
-      <button type="button" onClick={apply}>Готово</button>
+    <div className="calendar-footer">
+      <div className="calendar-time">
+        <span>{new Date(selected + 'T12:00').toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+        <TimeField label="Часы" limit={24} value={hour} onChange={v => { setHour(v); setError(false); }} />
+        <b>:</b>
+        <TimeField label="Минуты" limit={60} value={minute} onChange={v => { setMinute(v); setError(false); }} />
+      </div>
+      {error && <p role="alert">Укажите дату и время в будущем.</p>}
+      <div className="calendar-actions">
+        <button type="button" onClick={() => onPick('')}>Очистить</button>
+        <button type="button" onClick={apply}>Готово</button>
+      </div>
     </div>
   </div>;
 }

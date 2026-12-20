@@ -131,13 +131,18 @@
   font-variant-numeric: tabular-nums;
 }
 .account-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 100%;
   gap: 4px;
   margin-bottom: 16px;
   padding: 4px;
   border-radius: 12px;
   background: var(--color-surface);
+}
+@media (max-width: 420px) {
+  .account-tabs { display: grid; }
+  .account-tabs button { padding-inline: 5px; }
 }
 .account-tabs button {
   min-height: 40px;

@@ -16,7 +16,8 @@ const event = { id, question: 'Будет ли снег?', resolutionCriteria: '
 
 function open(path: string, respond: (url: string) => Response) {
   const request = vi.fn(async (url: string) =>
-    url === '/api/auth/session' ? Response.json({ user: null }) : respond(url));
+    url === '/api/auth/session' ? Response.json({ user: { id: 'user-a', login: 'example01', balance: '1000' } }) :
+      url.startsWith('/api/me/positions') ? Response.json({ items: [] }) : respond(url));
   vi.stubGlobal('fetch', request);
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
   return request;
@@ -138,7 +139,7 @@ test('opening one filter closes the other', async () => {
   expect(sort.parentElement?.hasAttribute('open')).toBe(true);
 });
 
-test('public feed opens the selected outcome and restores filters without another session request', async () => {
+test('the feed opens the selected outcome and restores filters without another session request', async () => {
   const actor = userEvent.setup();
   const search = '?q=snow&filter=open&sort=late&page=2';
   const request = open('/' + search, url => url === '/api/events/' + id
@@ -149,7 +150,7 @@ test('public feed opens the selected outcome and restores filters without anothe
   await actor.click(await screen.findByRole('link', { name: /Нет ×2,00/ }));
   expect(await screen.findByText(event.resolutionCriteria)).toBeTruthy();
   expect(screen.getByRole('main').id).toBe('main-content');
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true })).toBeTruthy();
   expect(screen.queryByText('История операций')).toBeNull();
   const back = screen.getByText('← К списку событий');
   expect(back.getAttribute('href')).toBe('/' + search + '#' + id);
@@ -158,7 +159,7 @@ test('public feed opens the selected outcome and restores filters without anothe
   await screen.findByRole('link', { name: event.question });
   const paths = request.mock.calls.map(([url]) => url);
   expect(paths.filter(url => url === '/api/auth/session')).toHaveLength(1);
-  expect(paths.filter(url => url !== '/api/auth/session')).toEqual([
+  expect(paths.filter(url => url.startsWith('/api/events'))).toEqual([
     '/api/events' + search, '/api/events/' + id, '/api/events' + search,
   ]);
 });
