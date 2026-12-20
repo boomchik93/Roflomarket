@@ -23,3 +23,15 @@ test('loads profile, saves edited fields, then returns to account', async () => 
   expect(await screen.findByText('Профиль сохранён')).toBeTruthy();
   expect(JSON.parse(String(fetcher.mock.calls[1][1].body))).toEqual({ displayName: 'Полина', bio: 'Читаю книги', email: 'polina@example.com' });
 });
+
+test('keeps unsaved draft when profile form is remounted after a session check', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ userId: 'user-1', profile: { displayName: 'Полина', bio: '', email: '' } })));
+  const draft: { current: { userId: string; profile: { displayName: string; bio: string; email: string } } | null } = { current: null };
+  const actor = userEvent.setup();
+  const form = () => <MemoryRouter><ProfileEdit userId="user-1" onSessionChanged={() => {}} draft={draft} /></MemoryRouter>;
+  const view = render(form());
+  await actor.type(await screen.findByLabelText('О себе'), 'Черновик');
+  view.unmount();
+  render(form());
+  expect((await screen.findByLabelText('О себе') as HTMLTextAreaElement).value).toBe('Черновик');
+});
