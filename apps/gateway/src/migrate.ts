@@ -10,6 +10,7 @@ try {
     '002_trades.sql',
     '003_event_lifecycle.sql',
     '003_history.sql',
+    '004_profile.sql',
   ]) {
     await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'));
     console.log(file, 'applied');
