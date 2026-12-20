@@ -33,8 +33,8 @@ mv "$backup_tmp" "$backup_dir/$(date -u +%Y%m%dT%H%M%SZ)-${sha:0:12}.dump"
 "${compose[@]}" build app migrate
 "${compose[@]}" run --rm --no-deps migrate
 "${compose[@]}" up -d --no-deps app
-curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-connrefused \
+curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors \
   http://127.0.0.1:23347/health > /dev/null
-curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+curl --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors \
   https://semenovm.ru/roflomarket/api/events > /dev/null
 echo "Deployed $sha"
