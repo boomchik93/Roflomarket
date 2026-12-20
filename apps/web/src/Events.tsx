@@ -271,6 +271,14 @@ export function Events({ guest = false, balance, userId, onTradeExecuted, onSess
     return () => clearTimeout(timer);
   }, [result, detail, hash, path]);
   const item = detail && result?.path === path && typeof result.state === 'object' && !('items' in result.state) ? result.state : null;
+  const collectQuotes = item?.status === 'OPEN';
+  useEffect(() => {
+    if (!collectQuotes) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh.current();
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [collectQuotes, path]);
   return <main id="main-content" tabIndex={-1} className={detail ? 'events event-page' : 'events home'}>
     {detail ? <Link className="back" to={'/' + feed + '#' + id}>← К списку событий</Link> : <>
       {!feed && result?.path === path && typeof result.state === 'object' && 'items' in result.state &&

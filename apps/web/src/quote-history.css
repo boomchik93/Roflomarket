@@ -1,0 +1,88 @@
+.event-story .quote-history {
+  padding: clamp(18px, 2.6vw, 30px);
+  overflow: hidden;
+}
+.history-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.history-switch {
+  display: flex;
+  gap: 3px;
+  background: #f5eff1;
+  border-radius: 12px;
+  padding: 4px;
+}
+.events .history-switch button {
+  min-width: 62px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9px;
+  color: #70525e;
+  background: transparent;
+  font-weight: 600;
+}
+.events .history-switch button[aria-pressed=true] {
+  background: white;
+  color: var(--color-brand);
+  box-shadow: 0 2px 6px #4c0f1f16;
+}
+.history-value {
+  margin: 18px 0 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.history-value strong {
+  color: var(--color-brand);
+  font-size: clamp(25px, 2.5vw, 34px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.history-value span, .history-dates, .history-axis {
+  font-size: 12px;
+  color: #78636a;
+  font-variant-numeric: tabular-nums;
+}
+.history-offline { color: #985445 !important; }
+.history-plot {
+  padding: 16px 12px 12px;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  background: #fbf7f8;
+  border-radius: 14px;
+}
+.history-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 34px;
+  max-width: 30%;
+  overflow-wrap: anywhere;
+}
+.history-plot svg {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: clamp(132px, 18vw, 185px);
+  overflow: visible;
+}
+.history-gridline { stroke: #eadddf; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.history-line { stroke: #811832; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.history-crosshair { stroke: #b98b98; stroke-width: 1; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.history-dot { fill: #811832; stroke: #fbf7f8; stroke-width: 1.5; cursor: crosshair; }
+.history-dates { display: flex; justify-content: space-between; gap: 8px; padding: 9px 5px 0 56px; }
+.quote-history .history-note { margin: 16px 0 0; font-size: 12px; color: #78636a; line-height: 1.5; }
+@media (max-width: 440px) {
+  .history-heading { align-items: flex-start; }
+  .history-value { margin: 12px 0; }
+  .history-plot { gap: 7px; padding-inline: 8px; }
+  .history-dates { padding-left: 48px; }
+}

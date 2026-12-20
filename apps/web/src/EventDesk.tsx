@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getPositions } from './api';
 import type { MarketEvent } from './Events';
 import { TradeForm } from './TradeForm';
+import { QuoteHistory } from './QuoteHistory';
 import './event-desk.css';
 
 type Holdings = Record<'YES' | 'NO', string>;
@@ -76,6 +77,7 @@ export function EventDesk({ event, userId, balance, stale, rates, children, gues
   return <div className={'event-desk' + (open ? '' : ' settled')}>
     <div className="event-story">
       {children}
+      <QuoteHistory event={event} initialSide={outcome} stale={stale}/>
       {open && userId && <section className="my-shares">
         <h2>Моя позиция</h2>
         {holdings ? <dl>{(['YES', 'NO'] as const).map(side =>
