@@ -8,13 +8,13 @@
   position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px;
 }
 .deadline button:disabled { opacity: .36; cursor: default; }
-.deadline button:enabled:hover, .deadline .calendar-toggle[aria-expanded=true] { background: #f5e8eb; }
+.deadline button:enabled:hover, .deadline .calendar-toggle[aria-expanded=true] { background: var(--winter-tint, #f5e8eb); }
 .calendar {
   position: absolute; z-index: 8; right: 0; top: calc(100% + 8px);
   width: min(358px, 100vw - 32px); padding: 16px;
   max-height: calc(100dvh - 88px); overflow: auto; overscroll-behavior: contain;
   border: 1px solid var(--color-border); border-radius: 20px; background: white;
-  box-shadow: 0 16px 48px #570f1d21, 0 3px 8px #570f1d0a;
+  box-shadow: 0 16px 48px var(--winter-shadow, #570f1d21), 0 3px 8px var(--winter-shadow-soft, #570f1d0a);
   font-size: 14px; font-variant-numeric: tabular-nums; scroll-margin-block: 12px;
 }
 .calendar.above { bottom: calc(100% + 8px); top: auto; }
@@ -25,14 +25,14 @@
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 10px 0; }
 .calendar-grid span { text-align: center; padding: 5px 0; color: var(--color-brand-muted); font-size: 12px; font-weight: 600; }
 .calendar-grid button { height: 36px; font-weight: 500; }
-.calendar-grid .adjacent { color: #94747b; }
+.calendar-grid .adjacent { color: var(--winter-subtle, #94747b); }
 .calendar-grid [aria-current] { box-shadow: inset 0 0 0 1px var(--color-brand-muted); }
 .calendar .calendar-grid [aria-pressed=true], .calendar-actions button:last-child {
   background: var(--color-brand); color: white; font-weight: 650;
 }
-.calendar .calendar-grid [aria-pressed=true]:hover, .calendar-actions button:last-child:hover { background: #84243a; }
+.calendar .calendar-grid [aria-pressed=true]:hover, .calendar-actions button:last-child:hover { background: var(--winter-accent-hover, #84243a); }
 .shortcuts button { background: var(--color-surface); flex: 1 0 auto; font-size: 13px; font-weight: 600; min-height: 34px; }
-.shortcuts [aria-pressed=true] { background: #f5e8eb; box-shadow: inset 0 0 0 1px var(--color-border); }
+.shortcuts [aria-pressed=true] { background: var(--winter-tint, #f5e8eb); box-shadow: inset 0 0 0 1px var(--color-border); }
 .calendar-time { margin: 14px 0 10px; padding-top: 12px; border-top: 1px solid var(--color-border); font-weight: 600; }
 .calendar-time span { margin-right: auto; }
 .time-field { position: relative; }
@@ -40,7 +40,7 @@
   width: 60px; padding: 9px 22px 9px 6px; font-size: 16px; text-align: center;
   font-variant-numeric: tabular-nums; cursor: pointer;
 }
-.time-field input::selection { background: #f0d7dc; color: var(--color-brand); }
+.time-field input::selection { background: var(--winter-tint-strong, #f0d7dc); color: var(--color-brand); }
 .time-field input:focus-visible { outline-offset: 1px; outline-width: 2px; }
 .time-field::after {
   content: ""; pointer-events: none; position: absolute; top: 50%; right: 11px;
@@ -55,15 +55,15 @@
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
   background: white; border-radius: 14px; border: 1px solid var(--color-border);
-  box-shadow: 0 8px 24px #570f1d24;
+  box-shadow: 0 8px 24px var(--winter-shadow, #570f1d24);
 }
 .time-options [role=option] {
   display: grid; place-items: center; min-height: 36px; border-radius: 9px;
   cursor: pointer; user-select: none; font-size: 15px;
 }
-.time-options .highlight, .time-options [role=option]:hover { background: #f5e8eb; }
+.time-options .highlight, .time-options [role=option]:hover { background: var(--winter-tint, #f5e8eb); }
 .time-options [aria-selected=true] { background: var(--color-brand); color: white; }
-.time-options [aria-selected=true]:hover { background: #84243a; }
+.time-options [aria-selected=true]:hover { background: var(--winter-accent-hover, #84243a); }
 .calendar-actions { justify-content: space-between; margin-top: 12px; }
 .calendar-actions button { min-height: 40px; padding: 0 10px; }
 .calendar-actions button:last-child { padding: 0 26px; }

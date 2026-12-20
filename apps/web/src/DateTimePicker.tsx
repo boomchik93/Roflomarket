@@ -4,6 +4,7 @@ import './date-time.css';
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-');
 const display = (s: string) => s.replace(/^(\d{4})-(\d\d)-(\d\d)T/, '$3.$2.$1 ');
+const calendarSteps = new Map([['ArrowLeft', -1], ['ArrowRight', 1], ['ArrowUp', -7], ['ArrowDown', 7]]);
 
 export function parseLocalDate(value: string) {
   const iso = value.replace(/^(\d\d)\.(\d\d)\.(\d{4}) /, '$3-$2-$1T');
@@ -17,13 +18,15 @@ export function parseLocalDate(value: string) {
 type Props = { value: string; invalid: boolean; onChange: (value: string) => void };
 
 export function DateTimePicker({ value, invalid, onChange }: Props) {
-  const [open, setOpen] = useState(false);
+  const [opening, setOpening] = useState<'field' | 'calendar' | null>(null);
+  const open = opening !== null;
+  const calendarId = useId();
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
     function outside(e: Event) {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node)) setOpening(null);
     }
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
@@ -34,42 +37,51 @@ export function DateTimePicker({ value, invalid, onChange }: Props) {
   }, [open]);
 
   function close() {
-    setOpen(false);
+    setOpening(null);
     input.current?.focus({ preventScroll: true });
   }
   return <div className="deadline" ref={root} onKeyDown={e => {
     if (e.key === 'Escape' && open) { e.preventDefault(); close(); }
   }}>
     <input id="event-closes" ref={input} value={display(value)} autoComplete="off"
-      placeholder="дд.мм.гггг чч:мм" aria-invalid={invalid} aria-describedby="date-hint"
-      aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+      placeholder="дд.мм.гггг чч:мм" aria-invalid={invalid} aria-describedby={invalid ? "date-hint date-error" : "date-hint"}
+      aria-haspopup="dialog" aria-controls={open ? calendarId : undefined} aria-expanded={open}
+      onClick={() => { if (!open) setOpening('field'); }}
       onKeyDown={e => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (open) root.current?.querySelector<HTMLButtonElement>('.calendar-grid button[tabindex="0"]')?.focus();
+          else setOpening('calendar');
+        }
       }}
-      onChange={e => { setOpen(false); onChange(e.target.value); }} />
+      onChange={e => { setOpening(null); onChange(e.target.value); }} />
     <button className="calendar-toggle" type="button" aria-label="Календарь" aria-expanded={open}
-      aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+      aria-haspopup="dialog" aria-controls={open ? calendarId : undefined}
+      onClick={() => { if (open) close(); else setOpening('calendar'); }}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
         <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h2m4 0h2"/>
       </svg>
     </button>
-    {open && <Calendar value={value} onPick={next => { onChange(next); close(); }} />}
+    {open && <Calendar id={calendarId} value={value} focusOnOpen={opening === 'calendar'} onPick={next => { onChange(next); close(); }} />}
   </div>;
 }
 
-function Calendar({ value, onPick }: { value: string; onPick: (value: string) => void }) {
+function Calendar({ id, value, focusOnOpen, onPick }: { id: string; value: string; focusOnOpen: boolean; onPick: (value: string) => void }) {
   const panel = useRef<HTMLDivElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const focusRequested = useRef(focusOnOpen);
   const [today] = useState(() => new Date());
   const [initial] = useState(() => {
     const saved = parseLocalDate(value);
     return saved > today ? saved : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
   });
   const [selected, select] = useState(dayKey(initial));
-  const [month, setMonth] = useState(new Date(initial.getFullYear(), initial.getMonth(), 1));
+  const [activeDay, setActiveDay] = useState(initial);
   const [hour, setHour] = useState(pad(initial.getHours()));
   const [minute, setMinute] = useState(pad(initial.getMinutes()));
   const [error, setError] = useState(false);
-  const year = month.getFullYear(), index = month.getMonth();
+  const year = activeDay.getFullYear(), index = activeDay.getMonth();
+  const month = new Date(year, index, 1);
   const first = 1 - (month.getDay() + 6) % 7;
   const start = dayKey(today);
   const result = selected + 'T' + hour.padStart(2, '0') + ':' + minute.padStart(2, '0');
@@ -79,13 +91,26 @@ function Calendar({ value, onPick }: { value: string; onPick: (value: string) =>
     if (rect.top > window.innerHeight - rect.bottom) node.classList.add('above');
     node.scrollIntoView?.({ block: 'nearest' });
   }, []);
+  useLayoutEffect(() => {
+    if (focusRequested.current) {
+      focusRequested.current = false;
+      grid.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus();
+    }
+  }, [activeDay]);
+
+  function chooseDay(date: Date, keepGridFocus = false) {
+    select(dayKey(date));
+    setError(false);
+    focusRequested.current = keepGridFocus;
+    setActiveDay(date);
+  }
 
   function apply() {
     if (hour && minute && parseLocalDate(result).getTime() > Date.now()) onPick(result);
     else setError(true);
   }
 
-  return <div ref={panel} role="dialog" aria-label="Окончание торгов" className="calendar"
+  return <div id={id} ref={panel} role="dialog" aria-label="Окончание торгов" className="calendar"
     onChange={() => setError(false)} onKeyDown={e => {
       if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { e.preventDefault(); apply(); }
     }}>
@@ -93,22 +118,35 @@ function Calendar({ value, onPick }: { value: string; onPick: (value: string) =>
       <strong aria-live="polite">{month.toLocaleString('ru', { month: 'long' })} {year}</strong>
       {[-1, 1].map(step => <button key={step} type="button" aria-label={step < 0 ? 'Предыдущий месяц' : 'Следующий месяц'}
         disabled={step < 0 ? dayKey(month) <= start : year === 9999 && index === 11}
-        onClick={() => setMonth(new Date(year, index + step, 1))}>
+        onClick={() => {
+          const next = new Date(year, index + step, 1, 12);
+          setActiveDay(dayKey(next) < start ? today : next);
+        }}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d={step < 0 ? 'M10 3L5 8l5 5' : 'M6 3l5 5-5 5'}/>
         </svg>
       </button>)}
     </div>
-    <div className="calendar-grid">
+    <div className="calendar-grid" ref={grid} onKeyDown={e => {
+      const step = calendarSteps.get(e.key);
+      if (step === undefined || !(e.target instanceof HTMLButtonElement)) return;
+      e.preventDefault();
+      const current = new Date(e.target.dataset.day + 'T12:00');
+      const next = new Date(current.getFullYear(), current.getMonth(), current.getDate() + step, 12);
+      if (dayKey(next) < start || next.getFullYear() > 9999) return;
+      focusRequested.current = true;
+      setActiveDay(next);
+    }}>
       {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(day => <span key={day}>{day}</span>)}
       {Array.from({ length: 42 }, (_, i) => {
         const date = new Date(year, index, first + i);
         const key = dayKey(date);
-        return <button type="button" key={key} disabled={key < start || date.getFullYear() > 9999}
+        return <button type="button" key={key} data-day={key} disabled={key < start || date.getFullYear() > 9999}
+          tabIndex={key === dayKey(activeDay) ? 0 : -1}
           aria-label={date.toLocaleDateString('ru', { dateStyle: 'long' })}
           aria-current={key === start ? 'date' : undefined} aria-pressed={key === selected}
           className={index === date.getMonth() ? '' : 'adjacent'}
-          onClick={() => { select(key); setError(false); setMonth(new Date(date.getFullYear(), date.getMonth(), 1)); }}>
+          onClick={() => chooseDay(date, true)}>
           {date.getDate()}
         </button>;
       })}
@@ -117,7 +155,7 @@ function Calendar({ value, onPick }: { value: string; onPick: (value: string) =>
       {['Сегодня', 'Завтра', 'Через неделю'].map((label, i) => {
         const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + [0, 1, 7][i]);
         return <button key={label} type="button" aria-pressed={selected === dayKey(date)}
-          onClick={() => { select(dayKey(date)); setMonth(new Date(date.getFullYear(), date.getMonth(), 1)); setError(false); }}>
+          onClick={() => chooseDay(date)}>
           {label}
         </button>;
       })}
