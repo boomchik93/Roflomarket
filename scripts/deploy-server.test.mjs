@@ -21,10 +21,12 @@ if [ "$name" = git ]; then
   case "$1" in
     status) [ "\${ROFLO_MOCK_DIRTY:-}" = 1 ] && echo ' M changed' ;;
     rev-parse) echo "\${ROFLO_MOCK_REMOTE_SHA:-$ROFLO_MOCK_SHA}" ;;
+    show) cat "$ROFLO_MOCK_SOURCE" ;;
   esac
 fi
 if [ "$name" = docker ]; then
   case "$*" in
+    *pg_isready*) cat >/dev/null ;;
     *pg_dump*) [ "\${ROFLO_MOCK_FAIL:-}" = backup ] && exit 1; printf 'test-backup' ;;
     *'run --rm --no-deps migrate'*) [ "\${ROFLO_MOCK_FAIL:-}" = migrate ] && exit 1 ;;
   esac
@@ -34,13 +36,25 @@ exit 0
   for (const name of ['git', 'docker', 'flock', 'curl']) writeFileSync(join(bin, name), mock, { mode: 0o755 });
   const logPath = join(dir, 'calls');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, ROFLO_DEPLOY_ROOT: root,
-    ROFLO_BACKUP_DIR: backups, ROFLO_DEPLOY_LOCK: join(dir, 'lock'), ROFLO_MOCK_LOG: logPath, ROFLO_MOCK_SHA: sha };
+    ROFLO_BACKUP_DIR: backups, ROFLO_DEPLOY_LOCK: join(dir, 'lock'), ROFLO_MOCK_LOG: logPath, ROFLO_MOCK_SHA: sha,
+    ROFLO_MOCK_SOURCE: script };
   return {
     backups,
     run: (extra = {}, commit = sha) => spawnSync('bash', [script, commit], { env: { ...env, ...extra }, encoding: 'utf8' }),
+    runViaGuard: () => spawnSync('bash', ['-c', 'source "$1"; run_deploy_script "$2"', 'test', resolve('deploy/authorized-deploy-guard.sh'), sha], { env, encoding: 'utf8' }),
     calls: () => { try { return readFileSync(logPath, 'utf8'); } catch { return ''; } },
   };
 }
+
+test('guard runs the whole deployment when a subprocess consumes stdin', t => {
+  const f = fixture(t), result = f.runViaGuard();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Deployed/);
+  assert.match(f.calls(), /pg_dump/);
+  assert.match(f.calls(), /run --rm --no-deps migrate/);
+  assert.match(f.calls(), /up -d --no-deps app/);
+  assert.equal(readdirSync(f.backups).filter(name => name.endsWith('.dump')).length, 1);
+});
 
 test('deploys only the application after a successful database backup and migration', t => {
   const f = fixture(t), result = f.run();
