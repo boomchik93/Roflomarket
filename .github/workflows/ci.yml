@@ -46,6 +46,8 @@ jobs:
         run: npm run typecheck
       - name: Test
         run: npm test
+      - name: Test deployment safeguards
+        run: node --test scripts/deploy-server.test.mjs
       - name: Build
         run: npm run build
   ci-ok:
