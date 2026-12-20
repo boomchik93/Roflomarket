@@ -7,6 +7,8 @@ import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import { AccountPositions } from "./AccountPositions";
 import { AccountEvents } from "./AccountEvents";
+import { ProfileEdit, type Profile } from "./ProfileEdit";
+import { ProfileIdentity } from "./ProfileIdentity";
 import "./styles.css";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
@@ -32,13 +34,9 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
   return (
     <main id="main-content" tabIndex={-1} className="page-shell account-page">
       <section className="account-profile" aria-label="Профиль">
-        <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
-        <div className="account-identity">
-          <h1>{session.user.login}</h1>
-          <p>Участник Рофл-маркета</p>
-        </div>
+        <ProfileIdentity userId={session.user.id} login={session.user.login} onSessionChanged={onSessionChanged} />
         <div className="account-actions">
-          <Link className="account-back" to="/">Назад к ленте</Link>
+          <Link className="account-back" to="/account/edit">Редактировать</Link>
           <button type="button" className="account-logout" disabled={logoutBusy} onClick={onLogout}>
             {logoutBusy ? 'Выходим…' : 'Выйти'}
           </button>
@@ -77,6 +75,7 @@ export function App() {
   const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const profileDraft = useRef<{ userId: string; profile: Profile } | null>(null);
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
@@ -143,6 +142,7 @@ export function App() {
       await logout();
       sessionVersion.current++;
       setSession({ status: "guest" });
+      profileDraft.current = null;
     } catch {
       setLogoutError(
         "Не удалось подтвердить выход. Проверьте состояние сессии.",
@@ -160,20 +160,20 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className={location.pathname === "/account" ? "site-header account-header" : "site-header"}>
+      <header className={location.pathname.startsWith("/account") ? "site-header account-header" : "site-header"}>
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
-        {location.pathname === "/account" && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
+        {location.pathname.startsWith("/account") && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
         <nav aria-label="Основная навигация">
           {session.status === "signed-in" ? (
             <>
-              {location.pathname === "/account" && <>
+              {location.pathname.startsWith("/account") && <>
                 <Link className="account-header-create" to="/events/new">+ Создать событие</Link>
                 <span className="account-header-balance" aria-label="Баланс">◉ {session.user.balance}</span>
               </>}
-              <Link className={location.pathname === "/account" ? "account-header-avatar" : undefined} to="/account" aria-label={location.pathname === "/account" ? `Профиль ${session.user.login}` : undefined}>{location.pathname === "/account" ? session.user.login.slice(0, 1).toUpperCase() : session.user.login}</Link>
+              <Link className={location.pathname.startsWith("/account") ? "account-header-avatar" : undefined} to="/account" aria-label={location.pathname.startsWith("/account") ? `Профиль ${session.user.login}` : undefined}>{location.pathname.startsWith("/account") ? session.user.login.slice(0, 1).toUpperCase() : session.user.login}</Link>
               {location.pathname !== '/account' && <button
                 className="header-button"
                 type="button"
@@ -229,6 +229,9 @@ export function App() {
           />
         }
       />
+          <Route path="/account/edit" element={session.status === "signed-in" && !logoutBusy
+            ? <ProfileEdit key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} draft={profileDraft} />
+            : <Navigate to="/login" state={{ from: "/account/edit" }} replace />} />
           <Route
             path="/account"
             element={

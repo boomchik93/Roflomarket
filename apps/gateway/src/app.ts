@@ -108,7 +108,7 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       const path = url.pathname;
       if (req.method === 'GET' && path === '/health') return send(res, 200, { status: 'ok' });
       if (process.env.WEB_DIST_DIR && await serveWeb(req, res, path, process.env.WEB_DIST_DIR)) return;
-      if (req.method === 'POST' && !originAllowed(req)) throw new HttpError(403, 'ORIGIN_FORBIDDEN');
+      if (['POST', 'PUT'].includes(req.method ?? '') && !originAllowed(req)) throw new HttpError(403, 'ORIGIN_FORBIDDEN');
       if (req.method === 'GET' && path === '/api/auth/session') return send(res, 200, { user: await getUser(pool, req) });
       if (req.method === 'POST' && path === '/api/auth/logout') {
         const token = cookie(req);
@@ -144,6 +144,26 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         const token = randomBytes(32).toString('hex');
         await pool.query("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '2 days')", [digest(token), user.id]);
         setCookie(res, token, lifetime); return send(res, 200, { user: { id: user.id, login: user.login, balance: user.balance } });
+      }
+      if (path === '/api/me/profile' && (req.method === 'GET' || req.method === 'PUT')) {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        if (req.headers['x-expected-user-id'] !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
+        if (req.method === 'GET') {
+          const result = await pool.query('SELECT display_name AS "displayName", bio, email FROM user_profiles WHERE user_id=$1', [user.id]);
+          return send(res, 200, { userId: user.id, profile: result.rows[0] ?? { displayName: '', bio: '', email: '' } });
+        }
+        const data = await readBody(req);
+        if (Object.keys(data).some(key => !['displayName', 'bio', 'email'].includes(key))) invalid();
+        if (typeof data.displayName !== 'string' || [...data.displayName.trim()].length > 100) invalid('displayName');
+        if (typeof data.bio !== 'string' || [...data.bio.trim()].length > 500) invalid('bio');
+        if (typeof data.email !== 'string' || data.email.trim().length > 254 ||
+            (data.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()))) invalid('email');
+        const values = [user.id, (data.displayName as string).trim(), (data.bio as string).trim(), (data.email as string).trim()];
+        const result = await pool.query(`INSERT INTO user_profiles(user_id, display_name, bio, email) VALUES ($1,$2,$3,$4)
+          ON CONFLICT (user_id) DO UPDATE SET display_name=EXCLUDED.display_name, bio=EXCLUDED.bio, email=EXCLUDED.email
+          RETURNING display_name AS "displayName", bio, email`, values);
+        return send(res, 200, { userId: user.id, profile: result.rows[0] });
       }
       if (req.method === 'GET' && path === '/api/me/positions') {
         const user = await getUser(pool, req);
