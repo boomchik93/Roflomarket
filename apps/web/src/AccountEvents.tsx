@@ -30,7 +30,7 @@ export function AccountEvents({ accountId, onSessionChanged }: { accountId: stri
     {state.kind === 'loaded' && (state.items.length === 0 ? <p>Созданных событий пока нет.</p> :
       <ul>{state.items.map(event => <li key={event.id}>
         <strong className="account-position-question">{event.question}</strong><span />
-        <Link className="account-position-link" to={'/events/' + encodeURIComponent(event.id)}>Подробнее <span aria-hidden="true">→</span></Link>
+        <Link className="account-position-link" aria-label={`Подробнее: ${event.question}`} to={'/events/' + encodeURIComponent(event.id)}>Подробнее <span aria-hidden="true">→</span></Link>
       </li>)}</ul>)}
   </section>;
 }

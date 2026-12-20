@@ -367,7 +367,7 @@ test("the account reloads its balance and positions and links to the event", asy
   shares = "225";
   open("/account");
   expect(await screen.findByText("Будет ли снег?")).toBeTruthy();
-  expect((screen.getByRole("link", { name: "Подробнее" })).getAttribute("href"))
+  expect((screen.getByRole("link", { name: "Подробнее: Будет ли снег?" })).getAttribute("href"))
     .toBe("/events/event-1");
   expect(screen.getByText("Да · 225 долей")).toBeTruthy();
   expect(screen.getByLabelText("Доступный баланс").textContent).toContain("875");
@@ -401,7 +401,23 @@ test("created events tab loads the user's events and opens their details", async
   open("/account");
   await userEvent.setup().click(await screen.findByRole("button", { name: "Созданные" }));
   expect(await screen.findByText("Моё событие?")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Подробнее" }).getAttribute("href")).toBe("/events/event-2");
+  expect(screen.getByRole("link", { name: "Подробнее: Моё событие?" }).getAttribute("href")).toBe("/events/event-2");
   await userEvent.setup().click(screen.getByRole("button", { name: "Мои позиции" }));
   expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
+});
+
+
+test("keeps created events selected when returning to the browser tab", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/api/auth/session") return json({ user });
+    if (path === "/api/me/positions?include=question") return json({ items: [] });
+    if (path === "/api/me/events") return json({ items: [{ id: "event-2", question: "Моё событие?" }] });
+    throw new Error("Unexpected request");
+  }));
+  open("/account");
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Созданные" }));
+  await screen.findByText("Моё событие?");
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(await screen.findByText("Моё событие?")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Созданные" }).getAttribute("aria-pressed")).toBe("true");
 });

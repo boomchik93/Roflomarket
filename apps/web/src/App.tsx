@@ -15,16 +15,17 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, positionsVersion, onSessionChanged, onLogout, logoutBusy }: {
+function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged, onLogout, logoutBusy }: {
   session: Session;
   showPrivateData: boolean;
   positionsVersion: number;
+  activity: "positions" | "created";
+  setActivity: (value: "positions" | "created") => void;
   onSessionChanged: () => void;
   onLogout: () => void;
   logoutBusy: boolean;
 }) {
   const location = useLocation();
-  const [activity, setActivity] = useState<"positions" | "created">("positions");
   if (session.status === "guest")
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (session.status !== "signed-in") return null;
@@ -73,6 +74,7 @@ export function App() {
   const location = useLocation();
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [positionsVersion, setPositionsVersion] = useState(0);
+  const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const sessionVersion = useRef(0);
@@ -235,6 +237,8 @@ export function App() {
                 session={session}
                 showPrivateData={!logoutBusy}
                 positionsVersion={positionsVersion}
+                activity={activity}
+                setActivity={setActivity}
                 onSessionChanged={reconcileSession}
                 onLogout={signOut}
                 logoutBusy={logoutBusy}

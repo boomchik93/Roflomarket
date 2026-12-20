@@ -41,7 +41,7 @@ export function AccountPositions({ accountId, onSessionChanged }: {
       : <ul>{state.items.map(position => <li key={position.eventId + ':' + position.outcome}>
           <strong className="account-position-question">{position.question}</strong>
           <span className="account-position-details">{position.outcome === 'YES' ? 'Да' : 'Нет'} · {position.shares} долей</span>
-          <Link className="account-position-link" to={'/events/' + encodeURIComponent(position.eventId)}>Подробнее <span aria-hidden="true">→</span></Link>
+          <Link className="account-position-link" aria-label={`Подробнее: ${position.question}`} to={'/events/' + encodeURIComponent(position.eventId)}>Подробнее <span aria-hidden="true">→</span></Link>
         </li>)}</ul>)}
   </section>;
 }
