@@ -39,7 +39,7 @@ test('session recheck preserves outcome and confirmation without executing it', 
   await actor.click(await screen.findByLabelText('Нет'));
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect((await screen.findByLabelText('Нет') as HTMLInputElement).checked).toBe(true);
-  await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+  await actor.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
   expect(screen.getByText(/Подтвердить исход «Нет»/)).toBeTruthy();
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect(await screen.findByText(/Подтвердить исход «Нет»/)).toBeTruthy();
@@ -90,7 +90,7 @@ test.each(['resolve', 'cancel'] as const)('after %s the account shows refreshed 
   render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
   if (action === 'resolve') {
     await actor.click(await screen.findByLabelText('Да'));
-    await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+    await actor.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
     await actor.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
   } else {
     await actor.click(await screen.findByRole('button', { name: 'Отменить событие' }));

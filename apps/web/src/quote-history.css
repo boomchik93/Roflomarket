@@ -12,7 +12,7 @@
 .history-switch {
   display: flex;
   gap: 3px;
-  background: #f5eff1;
+  background: var(--winter-tint, #f5eff1);
   border-radius: 12px;
   padding: 4px;
 }
@@ -22,14 +22,14 @@
   padding: 6px 12px;
   border: 0;
   border-radius: 9px;
-  color: #70525e;
+  color: var(--winter-muted, #70525e);
   background: transparent;
   font-weight: 600;
 }
 .events .history-switch button[aria-pressed=true] {
   background: white;
   color: var(--color-brand);
-  box-shadow: 0 2px 6px #4c0f1f16;
+  box-shadow: 0 2px 6px var(--winter-shadow-soft, #4c0f1f16);
 }
 .history-value {
   margin: 18px 0 16px;
@@ -46,16 +46,16 @@
 }
 .history-value span, .history-dates, .history-axis {
   font-size: 12px;
-  color: #78636a;
+  color: var(--winter-muted, #78636a);
   font-variant-numeric: tabular-nums;
 }
-.history-offline { color: #985445 !important; }
+.history-offline { color: var(--winter-error, #985445) !important; }
 .history-plot {
   padding: 16px 12px 12px;
   display: flex;
   align-items: stretch;
   gap: 12px;
-  background: #fbf7f8;
+  background: var(--winter-tint, #fbf7f8);
   border-radius: 14px;
 }
 .history-axis {
@@ -74,12 +74,12 @@
   height: clamp(132px, 18vw, 185px);
   overflow: visible;
 }
-.history-gridline { stroke: #eadddf; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.history-line { stroke: #811832; stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.history-crosshair { stroke: #b98b98; stroke-width: 1; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
-.history-dot { fill: #811832; stroke: #fbf7f8; stroke-width: 1.5; cursor: crosshair; }
+.history-gridline { stroke: var(--winter-border-soft, #eadddf); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.history-line { stroke: var(--winter-accent, #811832); stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.history-crosshair { stroke: var(--winter-border-strong, #b98b98); stroke-width: 1; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; }
+.history-dot { fill: var(--winter-accent, #811832); stroke: var(--winter-tint, #fbf7f8); stroke-width: 1.5; cursor: crosshair; }
 .history-dates { display: flex; justify-content: space-between; gap: 8px; padding: 9px 5px 0 56px; }
-.quote-history .history-note { margin: 16px 0 0; font-size: 12px; color: #78636a; line-height: 1.5; }
+.quote-history .history-note { margin: 16px 0 0; font-size: 12px; color: var(--winter-muted, #78636a); line-height: 1.5; }
 @media (max-width: 440px) {
   .history-heading { align-items: flex-start; }
   .history-value { margin: 12px 0; }

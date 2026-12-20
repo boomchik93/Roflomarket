@@ -220,6 +220,17 @@ test("manual preview before debounce is retained and runs once", async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test("automatic preview keeps keyboard focus on the trade button without executing", async () => {
+  render(<TradeForm eventId="event" userId="user" balance="125" rates={{ YES: "×2,00", NO: "×2,00" }} />);
+  respond(buy);
+  enter("125");
+  const action = screen.getByRole("button", { name: "Рассчитать" });
+  action.focus();
+  expect(await screen.findByRole("button", { name: "Подтвердить покупку" })).toBe(action);
+  expect(document.activeElement).toBe(action);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 test("late automatic preview cannot confirm a different outcome", async () => {
   render(<TradeForm eventId="event" userId="user" rates={{ YES: "×2,00", NO: "×2,00" }}
     onOutcomeChange={() => {}} />);

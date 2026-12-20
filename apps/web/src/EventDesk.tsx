@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getPositions } from './api';
 import type { MarketEvent } from './Events';
@@ -15,11 +15,15 @@ type Props = {
   stale: boolean;
   onExecuted: () => void;
   guestChoices: ReactNode;
+  followUp: ReactNode;
   children: ReactNode;
 };
 
-function TradePanel({ children, mobileLabel, rates }: { children: ReactNode; mobileLabel: string; rates: Holdings | null }) {
+function TradePanel({ children, mobileLabel, rates, positionSummary }: {
+  children: ReactNode; mobileLabel: string; rates: Holdings | null; positionSummary: ReactNode;
+}) {
   const panel = useRef<HTMLDialogElement>(null);
+  const launcher = useRef<HTMLDivElement>(null);
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 800px)').matches ?? false);
   useEffect(() => {
     const media = window.matchMedia?.('(max-width: 800px)');
@@ -31,8 +35,21 @@ function TradePanel({ children, mobileLabel, rates }: { children: ReactNode; mob
     media.addEventListener('change', resize);
     return () => media.removeEventListener('change', resize);
   }, []);
+  useLayoutEffect(() => {
+    const element = launcher.current;
+    if (!mobile || !element) return;
+    const root = document.documentElement;
+    const syncHeight = () => root.style.setProperty('--site-order-height', `${Math.ceil(element.getBoundingClientRect().height)}px`);
+    syncHeight();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncHeight);
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty('--site-order-height');
+    };
+  }, [mobile]);
   return <aside className="order-panel">
-    {mobile && <div className="order-launch">
+    {mobile && <div className="order-launch" ref={launcher}>
       {rates && <div className="mobile-prices"><span>Да {rates.YES}</span><span>Нет {rates.NO}</span></div>}
       <button onClick={() => panel.current?.showModal()}>{mobileLabel}</button></div>}
     <dialog open={!mobile || undefined} ref={panel} aria-label="Сделка" onClick={e => {
@@ -43,10 +60,11 @@ function TradePanel({ children, mobileLabel, rates }: { children: ReactNode; mob
         {children}
       </div>
     </dialog>
+    {positionSummary}
   </aside>;
 }
 
-export function EventDesk({ event, userId, balance, stale, rates, children, guestChoices, onExecuted }: Props) {
+export function EventDesk({ event, userId, balance, stale, rates, children, guestChoices, followUp, onExecuted }: Props) {
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
   const [positions, setPositions] = useState<Holdings | 'error' | null>(null);
@@ -74,19 +92,20 @@ export function EventDesk({ event, userId, balance, stale, rates, children, gues
   }, []);
 
   const holdings = positions && positions !== 'error' ? positions : undefined;
-  return <div className={'event-desk' + (open ? '' : ' settled')}>
+  const positionSummary = open && userId ? <section className="my-shares">
+    <h2>Моя позиция</h2>
+    {holdings ? <dl>{(['YES', 'NO'] as const).map(side =>
+      <div key={side}><dt>{side === 'YES' ? 'Да' : 'Нет'}</dt><dd>{holdings[side]} долей</dd></div>)}</dl>
+      : positions === 'error' ? <p>Не удалось загрузить доли. <button onClick={() => refresh(n => n + 1)}>Обновить</button></p>
+      : <p role="status">Загружаем доли…</p>}
+  </section> : null;
+  return <div className={'event-desk' + (open ? (userId ? ' with-position' : '') : ' settled')}>
     <div className="event-story">
       {children}
+      {open ? followUp : <aside className="event-follow-up" aria-label="Действия после закрытия торгов">{followUp}</aside>}
       <QuoteHistory event={event} initialSide={outcome} stale={stale}/>
-      {open && userId && <section className="my-shares">
-        <h2>Моя позиция</h2>
-        {holdings ? <dl>{(['YES', 'NO'] as const).map(side =>
-          <div key={side}><dt>{side === 'YES' ? 'Да' : 'Нет'}</dt><dd>{holdings[side]} долей</dd></div>)}</dl>
-          : positions === 'error' ? <p>Не удалось загрузить доли. <button onClick={() => refresh(n => n + 1)}>Обновить</button></p>
-          : <p role="status">Загружаем доли…</p>}
-      </section>}
     </div>
-    {userId ? <TradePanel rates={stale ? null : rates} mobileLabel={open ? 'Купить или продать доли' : 'Статус сделки'}>
+    {userId ? <TradePanel rates={stale ? null : rates} mobileLabel={open ? 'Купить или продать доли' : 'Статус сделки'} positionSummary={positionSummary}>
       <TradeForm eventId={event.id} userId={userId} closed={!open} balance={balance} holdings={holdings}
         rates={rates} quoteTitle={quoteTitle} initialOutcome={outcome}
         onOutcomeChange={nextSide => {

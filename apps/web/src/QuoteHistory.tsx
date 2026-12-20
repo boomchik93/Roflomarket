@@ -97,7 +97,7 @@ export function QuoteHistory({ event, initialSide, stale }: {
 
   return <section className="quote-history" aria-labelledby="quote-history-heading">
     <div className="history-heading">
-      <h2 id="quote-history-heading">История котировок</h2>
+      <h2 id="quote-history-heading">{event.status === 'OPEN' ? 'История котировок' : 'Архив котировок'}</h2>
       <div className="history-switch" aria-label="Исход графика">
         {(['YES', 'NO'] as const).map(value =>
           <button key={value} type="button" aria-label={value === 'YES' ? 'График Да' : 'График Нет'} aria-pressed={side === value}
@@ -134,7 +134,9 @@ export function QuoteHistory({ event, initialSide, stale }: {
       </div>
     </>}
     <p className="history-note">
-      {points.length < 2 ? 'Линия появится после следующего наблюдения котировки. ' : ''}
+      {points.length < 2 && (event.status === 'OPEN'
+        ? 'Линия появится после следующего наблюдения котировки. '
+        : 'До закрытия торгов сохранена одна котировка. ')}
       История наблюдений в этом браузере. Котировки между полученными снимками могут отличаться.
     </p>
   </section>;

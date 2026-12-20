@@ -207,7 +207,7 @@ function TradeEditor({ balance, holdings, rates, quoteTitle, eventId, userId, cl
       <fieldset className="trade-outcomes" disabled={!!pending || (busy && !!quote)}>
         <legend>{quoteTitle ?? 'Исход'}</legend>
         {(["YES", "NO"] as const).map(outcome =>
-          <button key={outcome} type="button" aria-label={outcome === 'YES' ? 'Да' : 'Нет'}
+          <button key={outcome} type="button" data-outcome={outcome} aria-label={outcome === 'YES' ? 'Да' : 'Нет'}
             aria-describedby={rates ? 'rate-' + outcome : undefined} aria-pressed={outcome === order.outcome}
             onClick={() => {
               if (order.outcome === outcome) return;
@@ -243,9 +243,10 @@ function TradeEditor({ balance, holdings, rates, quoteTitle, eventId, userId, cl
         {pending && !busy && <p>Результат неизвестен. Повтор отправит ту же заявку без двойного списания.</p>}
       </div>
       {error && <div role="alert" className="form-message">{error}</div>}
-      {!zero && <button key={quote ? 'confirm' : 'preview'} className="primary-button"
-        disabled={busy || calculating || selectionWaiting} type={quote ? 'button' : 'submit'}
-        onClick={quote ? e => void submit(e, true) : undefined}>
+      {!zero && <button className="primary-button"
+        aria-disabled={busy || calculating || selectionWaiting} type={quote ? 'button' : 'submit'}
+        onKeyDown={e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }}
+        onClick={quote ? e => { if (e.detail <= 1) void submit(e, true); } : undefined}>
         {busy ? "Отправляем…" : pending ? "Повторить запрос" : !quote ? "Рассчитать"
           : buy ? "Подтвердить покупку" : "Подтвердить продажу"}
       </button>}

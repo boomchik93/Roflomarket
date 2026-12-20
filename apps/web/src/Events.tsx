@@ -335,12 +335,14 @@ export function Events({ guest = false, balance, userId, onTradeExecuted, onSess
     {item ? <EventDesk key={item.id + ':' + userId} event={item} userId={userId} balance={balance}
       rates={item.quotes ? { YES: coefficient(item.quotes.YES.multiplier), NO: coefficient(item.quotes.NO.multiplier) } : null}
       stale={live !== 'current'} onExecuted={() => { refresh.current(); onTradeExecuted?.(); }}
-      guestChoices={<OutcomeLinks event={item} search={search} detail/>}>
+      guestChoices={<OutcomeLinks event={item} search={search} detail/>}
+      followUp={<>
+        {userId && item.status === 'RESOLVED' && (item.outcome === 'YES' || item.outcome === 'NO') &&
+          <PersonalResult eventId={item.id} userId={userId} winner={item.outcome}/>}
+        {userId && item.creatorId === userId && <EventControls key={item.status} event={item} userId={userId}
+          onChanged={() => refresh.current()} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged}/>}
+      </>}>
       <EventCard event={item} detail desk/>
-      {userId && item.status === 'RESOLVED' && (item.outcome === 'YES' || item.outcome === 'NO') &&
-        <PersonalResult eventId={item.id} userId={userId} winner={item.outcome}/>}
-      {userId && item.creatorId === userId && <EventControls key={item.status} event={item} userId={userId}
-        onChanged={() => refresh.current()} onExecuted={onTradeExecuted} onSessionChanged={onSessionChanged}/>}
     </EventDesk> : <EventView detail={detail} state={result?.path === path ? result.state : 'loading'}
       search={search} retry={() => refresh.current()} stale={live !== 'current'} />}
   </main>;
