@@ -263,7 +263,7 @@ test('account shows updated balance and positions after buying shares', async ()
   await screen.findByText('Покупка выполнена');
   await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
-  expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: /Да 225 долей/ })).toBeTruthy();
 });
 
 test('home shows events without illustrations or spotlight, with the mascot above the feed', async () => {

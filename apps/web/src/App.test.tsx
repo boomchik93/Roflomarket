@@ -13,11 +13,12 @@ vi.mock("./quoteStream", () => ({ watchQuotes: () => () => {} }));
 test('history explains payouts and refunds without a trade', () => {
   const item = { id: '1', eventId: '2', question: 'Будет ли снег?', amount: '225',
     createdAt: '2030-01-01T10:00:00Z', shares: null };
-  const payout = renderToStaticMarkup(<HistoryItem operation={{ ...item, kind: 'PAYOUT', outcome: 'NO' }} />);
+  const payout = renderToStaticMarkup(<MemoryRouter><HistoryItem operation={{ ...item, kind: 'PAYOUT', outcome: 'NO' }} /></MemoryRouter>);
   expect(payout).toContain('Выплата за выигрыш');
   expect(payout).toContain('Победивший исход — НЕТ');
   expect(payout).toContain(item.question);
-  const refund = renderToStaticMarkup(<HistoryItem operation={{ ...item, kind: 'REFUND', outcome: null }} />);
+  expect(payout).toContain('href="/events/2"');
+  const refund = renderToStaticMarkup(<MemoryRouter><HistoryItem operation={{ ...item, kind: 'REFUND', outcome: null }} /></MemoryRouter>);
   expect(refund).toContain('Возврат при отмене события');
   expect(refund).toContain(item.question);
   expect(refund).not.toContain('Победивший исход');
@@ -482,9 +483,9 @@ test("the account reloads its balance and positions and links to the event", asy
   shares = "225";
   open("/account");
   expect(await screen.findByText("Будет ли снег?")).toBeTruthy();
-  expect((screen.getByRole("link", { name: "Подробнее: Будет ли снег?" })).getAttribute("href"))
-    .toBe("/events/event-1");
-  expect(screen.getByText("Да · 225 долей")).toBeTruthy();
+  const position = screen.getByRole("link", { name: /Будет ли снег\? Да 225 долей/ });
+  expect(position.getAttribute("href")).toBe("/events/event-1");
+  expect(screen.getByText("225 долей").closest("a")).toBe(position);
   expect(screen.getByLabelText("Доступный баланс").textContent).toContain("875");
 });
 
@@ -516,7 +517,7 @@ test("created events tab loads the user's events and opens their details", async
   open("/account");
   await userEvent.setup().click(await screen.findByRole("button", { name: "Созданные" }));
   expect(await screen.findByText("Моё событие?")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Подробнее: Моё событие?" }).getAttribute("href")).toBe("/events/event-2");
+  expect(screen.getByRole("link", { name: "Моё событие?" }).getAttribute("href")).toBe("/events/event-2");
   await userEvent.setup().click(screen.getByRole("button", { name: "Мои позиции" }));
   expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
 });

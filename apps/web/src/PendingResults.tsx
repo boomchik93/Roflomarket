@@ -3,15 +3,22 @@ import { Link } from 'react-router-dom';
 import { subscribeToAuthenticationChanges } from './authEvents';
 import { createPendingResultsPoller, type PendingView } from './pendingResultsPoller';
 
+const pendingDeadlineOptions: Intl.DateTimeFormatOptions = {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+};
+
 export function PendingResultsView({ view }: { view: PendingView }) {
   if (view.kind === 'guest' || view.kind === 'loading') return null;
-  if (view.kind === 'error') return <p role="status">Не удалось проверить события, ожидающие результата.</p>;
+  if (view.kind === 'error') return <p className="account-pending" role="status">Не удалось проверить события, ожидающие результата.</p>;
   if (!view.items.length) return null;
-  return <section aria-labelledby="pending-results-heading" role="status">
+  return <section className="account-pending" aria-labelledby="pending-results-heading" role="status">
     <h2 id="pending-results-heading">Нужно указать результат</h2>
     <p>Торги по вашим событиям завершены, ожидается подтверждение исхода.</p>
     <ul>{view.items.map(item => <li key={item.id}>
-      <Link to={'/events/' + encodeURIComponent(item.id)}>{item.question}</Link> — до {new Date(item.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}
+      <Link className="account-card-link account-pending-link" to={'/events/' + encodeURIComponent(item.id)}>
+        <strong>{item.question}</strong>
+        <time dateTime={item.resultDeadline}>До {new Date(item.resultDeadline).toLocaleString('ru-RU', pendingDeadlineOptions)}</time>
+      </Link>
     </li>)}</ul>
   </section>;
 }

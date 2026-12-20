@@ -9,6 +9,7 @@ import { PendingResults } from "./PendingResults";
 import { AccountPositions } from "./AccountPositions";
 import { AccountEvents } from "./AccountEvents";
 import "./styles.css";
+import "./account.css";
 import { Guide } from "./Landing";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
@@ -35,41 +36,45 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
   if (session.status !== "signed-in") return null;
   return (
     <main id="main-content" tabIndex={-1} className="page-shell account-page">
-      <section className="account-profile" aria-label="Профиль">
-        <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
-        <div className="account-identity">
-          <h1>{session.user.login}</h1>
-          <p>Участник Рофл-маркета</p>
-        </div>
-        <div className="account-actions">
-          <Link className="account-back" to="/">Назад к ленте</Link>
+      <div className="account-overview">
+        <section className="account-profile" aria-label="Профиль">
+          <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
+          <div className="account-identity">
+            <p>Личный кабинет</p>
+            <h1>{session.user.login}</h1>
+          </div>
           <button type="button" className="account-logout" disabled={logoutBusy} onClick={onLogout}>
             {logoutBusy ? 'Выходим…' : 'Выйти'}
           </button>
-        </div>
-      </section>
-      <section className="account-stats" aria-label="Статистика профиля">
-        {['Репутация', 'Точность ставок', 'Всего ставок', 'Прибыль'].map(label =>
-          <div className="account-stat" key={label}><strong aria-label="Нет данных">—</strong><p>{label}</p></div>)}
-      </section>
-      <div className="account-toolbar">
-        <div className="account-tabs" role="group" aria-label="Разделы кабинета">
-          <button type="button" className={activity === "positions" ? "active" : ""} aria-pressed={activity === "positions"} onClick={() => setActivity("positions")}>Мои позиции</button>
-          <button type="button" className={activity === "created" ? "active" : ""} aria-pressed={activity === "created"} onClick={() => setActivity("created")}>Созданные</button>
-        </div>
-        <div className="account-wallet" aria-label="Доступный баланс">Кошелёк <span aria-hidden="true"> / </span> <span>{session.user.balance}</span> тугриков</div>
+        </section>
+        {showPrivateData && <section className="account-wallet snow-capped" aria-labelledby="account-balance-label">
+          <div className="account-wallet-icon" aria-hidden="true">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M19 8V5a1 1 0 0 0-1.3-1L5 7m14 1H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm2 4h-5a2 2 0 0 0 0 4h5m-4.5-2h.01"/>
+            </svg>
+          </div>
+          <div>
+            <h2 id="account-balance-label">Доступный баланс</h2>
+            <p><strong>{session.user.balance}</strong> <span>тугриков</span></p>
+          </div>
+        </section>}
       </div>
-      <div className="account-activity">
-        {showPrivateData && (
-          <>
+      {showPrivateData && <>
+        <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
+        <div className="account-activity">
+          <section className="account-panel" aria-labelledby="account-events-heading">
+            <h2 id="account-events-heading">События и позиции</h2>
+            <div className="account-tabs" role="group" aria-label="Разделы кабинета">
+              <button type="button" aria-pressed={activity === "positions"} onClick={() => setActivity("positions")}>Мои позиции</button>
+              <button type="button" aria-pressed={activity === "created"} onClick={() => setActivity("created")}>Созданные</button>
+            </div>
             {activity === "positions"
               ? <AccountPositions key={positionsVersion} accountId={session.user.id} onSessionChanged={onSessionChanged} />
               : <AccountEvents accountId={session.user.id} onSessionChanged={onSessionChanged} />}
-            <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
-            <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
-          </>
-        )}
-      </div>
+          </section>
+          <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
+        </div>
+      </>}
     </main>
   );
 }

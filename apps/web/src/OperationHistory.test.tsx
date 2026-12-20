@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { OperationHistory } from './OperationHistory';
 import { beginAuthenticationChange } from './authEvents';
 
@@ -28,7 +29,7 @@ const onSessionChanged = () => {};
 
 async function render(accountId = 'one') {
   await act(async () => {
-    root.render(<OperationHistory key={accountId} accountId={accountId} onSessionChanged={onSessionChanged} />);
+    root.render(<MemoryRouter><OperationHistory key={accountId} accountId={accountId} onSessionChanged={onSessionChanged} /></MemoryRouter>);
   });
 }
 async function click(label: string) {
@@ -70,6 +71,23 @@ test('keeps the first page after an error and retries the next page', async () =
   await click('Повторить');
   expect(container.textContent).toContain('Первая');
   expect(container.textContent).toContain('Вторая');
+});
+
+test('background refresh adds recent entries and keeps already loaded pages', async () => {
+  let newTrade = false;
+  const first = operation('1', 'Первая операция');
+  vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+    if (path === '/api/auth/session') return json({ user: { id: 'one' } });
+    if (path.includes('cursor=next')) return json({ ownerId: 'one', items: [operation('2', 'Старая операция')], nextCursor: 'older' });
+    return json({ ownerId: 'one', items: newTrade ? [operation('3', 'Новая операция'), first] : [first], nextCursor: 'next' });
+  }));
+  await render();
+  await click('Показать ещё');
+  const olderRow = [...container.querySelectorAll('.history-entry')].at(-1);
+  newTrade = true;
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(container.textContent).toContain('Новая операция');
+  expect([...container.querySelectorAll('.history-entry')].at(-1)).toBe(olderRow);
 });
 
 test('clears the old account on an authentication event and ignores late responses', async () => {
