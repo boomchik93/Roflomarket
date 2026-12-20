@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -55,6 +55,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test.each([
+  ["/", "События", "page"],
+  ["/events/event-1", "События", "location"],
+  ["/events/new", "Создать событие", "page"],
+  ["/account", "Аккаунт", "page"],
+  ["/missing", null, null],
+])("shared navigation is available on %s", async (path, activeName, current) => {
+  stubAuthFetch(async url => url === "/api/auth/session" ? json({ user }) :
+    url === "/api/events/event-1" ? json({}, 404) : json({ items: [], hasMore: false }));
+  open(path);
+  const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+  expect(nav.getByRole("link", { name: "События" }).getAttribute("href")).toBe("/");
+  expect((await nav.findByRole("link", { name: "Создать событие" })).getAttribute("href")).toBe("/events/new");
+  expect(nav.getByRole("link", { name: "Аккаунт" }).getAttribute("href")).toBe("/account");
+  expect(nav.getByRole("button", { name: "Выйти" })).toBeTruthy();
+  expect(nav.getByRole("button", { name: "Зимний" })).toBeTruthy();
+  expect(!!nav.queryByRole("button", { name: "Как это работает" })).toBe(path === "/");
+  const active = nav.queryByRole("link", { current: current === "location" ? "location" : "page" });
+  expect(active).toBe(activeName ? nav.getByRole("link", { name: activeName }) : null);
+});
+
+test("header menu closes with Escape and when following a navigation link", async () => {
+  stubAuthFetch(async url => url === "/api/auth/session" ? json({ user }) : json({ items: [], hasMore: false }));
+  open("/");
+  const actor = userEvent.setup();
+  const menu = screen.getByRole("button", { name: "Меню" });
+  const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+  const help = nav.getByRole("button", { name: "Как это работает" });
+  const theme = nav.getByRole("button", { name: "Обычный" });
+  expect(help.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await actor.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  await actor.tab();
+  expect(document.activeElement).toBe(help);
+  await actor.keyboard("{Escape}");
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(menu);
+
+  await actor.click(menu);
+  await actor.click(await nav.findByRole("link", { name: "Аккаунт" }));
+  await screen.findByRole("heading", { name: user.login });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+});
+
 test("the winter background survives navigation and reload and can be turned off", async () => {
   const actor = userEvent.setup();
   const storageKey = "roflomarket:atmosphere";
@@ -67,7 +111,7 @@ test("the winter background survives navigation and reload and can be turned off
     await actor.click(winter);
     expect(document.querySelector(".winter-snow")).toBeTruthy();
 
-    await actor.click(await screen.findByRole("link", { name: "К событиям →" }));
+    await actor.click(await screen.findByRole("link", { name: "События" }));
     await screen.findByRole("heading", { name: "Лента событий" });
     expect(document.querySelector(".site-atmosphere")?.getAttribute("data-atmosphere")).toBe("winter");
     await screen.findByText(/Событий не найдено/);

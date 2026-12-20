@@ -197,7 +197,6 @@
 .winter-card-glass { display: none; }
 
 .site-header .atmosphere-toggle {
-  margin-left: auto;
   flex-shrink: 0;
   display: inline-flex;
   gap: 2px;
@@ -315,13 +314,7 @@
 @media (max-width: 760px) {
   .atmosphere-background::before { left: -57vw; opacity: .8; }
   .atmosphere-background::after { right: -59vw; opacity: .8; }
-  .site-atmosphere .site-header { flex-wrap: wrap; row-gap: 8px; }
-  .site-atmosphere .site-header nav {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .site-atmosphere .site-header nav:empty { display: none; }
+  .site-header .atmosphere-toggle button { padding-inline: 6px; }
   .snow-distant .snow-trajectory:nth-child(n+30),
   .snow-near .snow-trajectory:nth-child(n+10) { display: none; }
   [data-atmosphere=winter] .brand-mark::after { width: 36px; top: -12px; left: -6px; }

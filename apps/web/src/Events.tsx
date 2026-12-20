@@ -77,7 +77,7 @@ export function EventCard({ event, search = '', detail = false, stale = false, d
       </span>
       {desk ? event.status === 'OPEN' && <Countdown closesAt={event.closesAt}/> : <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>}
     </div>
-    <Heading>{detail ? event.question : <Link to={href + search}>{event.question}</Link>}</Heading>
+    <Heading>{detail ? event.question : <Link className="event-card-link" to={href + search}>{event.question}</Link>}</Heading>
     {desk && <div className="event-byline">
       {event.creatorLogin && <span>Автор · <b>{event.creatorLogin}</b></span>}
       <time dateTime={time}>Закрытие · {date.format(new Date(time))}</time>
@@ -302,7 +302,6 @@ export function Events({ guest = false, balance, userId, onTradeExecuted, onSess
         <h1>Лента событий</h1>
         {live === 'current' && <span className="live-tag">Обновляется онлайн</span>}
         <ThemeRoflik className="feed-roflik" />
-        {!guest && <Link className="create-link" to="/events/new"><span aria-hidden="true">＋ </span>Создать событие</Link>}
       </div>
       {params.get('filter') !== 'finished' && <p className="feed-tip">
         <strong>Выберите «Да» или «Нет»</strong>{guest

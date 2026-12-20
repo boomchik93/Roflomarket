@@ -20,15 +20,13 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged, onLogout, logoutBusy }: {
+function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged }: {
   session: Session;
   showPrivateData: boolean;
   positionsVersion: number;
   activity: "positions" | "created";
   setActivity: (value: "positions" | "created") => void;
   onSessionChanged: () => void;
-  onLogout: () => void;
-  logoutBusy: boolean;
 }) {
   const location = useLocation();
   if (session.status === "guest")
@@ -43,9 +41,6 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
             <p>Личный кабинет</p>
             <h1>{session.user.login}</h1>
           </div>
-          <button type="button" className="account-logout" disabled={logoutBusy} onClick={onLogout}>
-            {logoutBusy ? 'Выходим…' : 'Выйти'}
-          </button>
         </section>
         {showPrivateData && <section className="account-wallet snow-capped" aria-labelledby="account-balance-label">
           <div className="account-wallet-icon" aria-hidden="true">
@@ -83,6 +78,9 @@ export function App() {
   const atmosphere = useAtmosphere();
   const location = useLocation();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const header = useRef<HTMLElement>(null);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [positionsVersion, setPositionsVersion] = useState(0);
   const [activity, setActivity] = useState<"positions" | "created">("positions");
@@ -92,6 +90,29 @@ export function App() {
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !header.current?.contains(event.target)) setMenuOpen(false);
+    }
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || document.activeElement?.closest("dialog[open]")) return;
+      setMenuOpen(false);
+      const toggle = menuToggle.current;
+      if (toggle && getComputedStyle(toggle).display !== "none") toggle.focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!logoutRequested.current || logoutBusy) return;
@@ -172,8 +193,10 @@ export function App() {
     }
   }
   const eventPage = location.pathname.startsWith("/events/") && location.pathname !== "/events/new";
-  const accountPage = location.pathname === "/account";
-  const publicPage = location.pathname === "/" || eventPage;
+  const feedPage = location.pathname === "/";
+  const loginPage = location.pathname === "/login";
+  const registerPage = location.pathname === "/register";
+  const publicPage = feedPage || eventPage;
   const publicSessionError = session.status === "unavailable" && publicPage;
   const authenticated = (user: User) => {
     sessionVersion.current++;
@@ -182,41 +205,50 @@ export function App() {
   return (
     <SiteAtmosphere theme={atmosphere.theme}>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className={accountPage ? "site-header account-header"
-        : location.pathname === "/" || eventPage ? "site-header home-header" : "site-header"}>
-        <Link className="brand" to="/">
+      <header className="site-header home-header" ref={header}>
+        <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
-        <AtmosphereToggle {...atmosphere} />
-        <nav aria-label="Основная навигация">
-          {eventPage && <Link className="desk-feed" to="/">События</Link>}
-          {accountPage && <Link className="navigation-link" to="/">Лента событий</Link>}
-          {location.pathname === "/" && <Guide />}
-          {session.status === "signed-in" ? (
-            <>
-              {eventPage && <Link className="join desk-create" to="/events/new">+ Создать событие</Link>}
-              {accountPage ? <Link className="account-header-create" to="/events/new">+ Создать событие</Link> : <>
-                <Link className="header-account-link" to="/account">
-                  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
-                    stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                    <circle cx="10" cy="6.25" r="2.75" />
-                    <path d="M4.6 16v-1.1c0-2 2.4-3.5 5.4-3.5s5.4 1.5 5.4 3.5V16" />
-                  </svg>
-                  <span>Аккаунт</span>
-                </Link>
-                <button className="header-button header-logout" type="button" disabled={logoutBusy} onClick={signOut}>
-                  {logoutBusy ? "Выходим…" : "Выйти"}
-                </button>
-              </>}
-            </>
-          ) : session.status === "guest" || publicSessionError ? (
-            location.pathname === "/" ? <>
-              <Link to="/login">Войти</Link>
-              <Link className="join" to="/register">Создать аккаунт</Link>
-            </> : location.pathname === "/login" || location.pathname === "/register"
-              ? <Link className="navigation-link" to="/">К событиям →</Link> : <Link to="/login">Войти</Link>
-          ) : null}
+        <button className="header-menu-toggle" type="button" ref={menuToggle} aria-expanded={menuOpen}
+          aria-controls="header-navigation" onClick={() => setMenuOpen(open => !open)}>
+          <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
+            strokeLinecap="round" aria-hidden="true">
+            <path d={menuOpen ? "m5 5 10 10M15 5 5 15" : "M3 5h14M3 10h14M3 15h14"} />
+          </svg>
+          Меню
+        </button>
+        <nav className="header-nav" id="header-navigation" aria-label="Основная навигация" data-open={menuOpen}
+          onClick={event => { if ((event.target as Element).closest("a")) setMenuOpen(false); }}>
+          <div className="header-preferences">
+            {feedPage && <Guide />}
+            <AtmosphereToggle {...atmosphere} />
+          </div>
+          <div className="header-links">
+            <Link to="/" aria-current={feedPage ? "page" : eventPage ? "location" : undefined}>События</Link>
+            {session.status === "signed-in" ? <>
+              <Link className="join" to="/events/new" aria-current={location.pathname === "/events/new" ? "page" : undefined}>
+                <span aria-hidden="true">+</span> Создать событие
+              </Link>
+              <Link className="header-account-link" to="/account" aria-current={location.pathname === "/account" ? "page" : undefined}>
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
+                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <circle cx="10" cy="6.25" r="2.75" />
+                  <path d="M4.6 16v-1.1c0-2 2.4-3.5 5.4-3.5s5.4 1.5 5.4 3.5V16" />
+                </svg>
+                <span>Аккаунт</span>
+              </Link>
+            </> : (session.status === "guest" || publicSessionError) && <>
+              <Link to="/login" aria-current={loginPage ? "page" : undefined}>Войти</Link>
+              {(feedPage || loginPage || registerPage) && <Link className="join" to="/register"
+                aria-current={registerPage ? "page" : undefined}>Создать аккаунт</Link>}
+            </>}
+          </div>
+          {session.status === "signed-in" && <div className="header-session">
+            <button className="header-button header-logout" type="button" disabled={logoutBusy} onClick={signOut}>
+              {logoutBusy ? "Выходим…" : "Выйти"}
+            </button>
+          </div>}
         </nav>
       </header>
       {logoutError && (
@@ -276,8 +308,6 @@ export function App() {
                 activity={activity}
                 setActivity={setActivity}
                 onSessionChanged={reconcileSession}
-                onLogout={signOut}
-                logoutBusy={logoutBusy}
               />
             }
           />

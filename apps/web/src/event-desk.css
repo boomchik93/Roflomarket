@@ -128,7 +128,3 @@ html:has(.event-page) { background: var(--winter-page, #faf8f8); }
 .available-shares { font-size: 13px; color: var(--color-brand-muted); }
 .mobile-prices { display:flex; justify-content:space-between; margin-bottom:8px; color:#116546; font-weight:650; font-size:14px; }
 .mobile-prices span:last-child { color:#ac2343; }
-@media (max-width: 800px) {
-  .site-header nav .desk-create, .site-header nav .desk-feed { display:none; }
-  .site-header.home-header nav a:not(.join, .header-account-link) { max-width:32vw; }
-}
