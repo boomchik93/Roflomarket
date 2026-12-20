@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import { createPendingResultsPoller, type PendingView } from './pendingResultsPoller';
 
 function deferred<T>() {
@@ -8,6 +8,27 @@ function deferred<T>() {
 }
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+test('polls pending results and session under the configured base path', async () => {
+  vi.stubEnv('BASE_URL', '/roflomarket/');
+  try {
+    const paths: string[] = [];
+    const views: PendingView[] = [];
+    const poller = createPendingResultsPoller({
+      accountId: 'current', onView: view => views.push(view),
+      fetcher: async path => {
+        paths.push(path);
+        return path.endsWith('/pending-results')
+          ? json({ userId: 'current', items: [] })
+          : json({ user: { id: 'current' } });
+      },
+    });
+    await poller.refresh();
+    expect(paths).toEqual(['/roflomarket/api/me/pending-results', '/roflomarket/api/auth/session']);
+    expect(views.at(-1)).toEqual({ kind: 'ready', items: [] });
+    poller.stop();
+  } finally { vi.unstubAllEnvs(); }
+});
 
 test('a late response from the old account cannot overwrite logout', async () => {
   const old = deferred<Response>();
