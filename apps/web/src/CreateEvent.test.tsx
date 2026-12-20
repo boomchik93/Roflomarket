@@ -71,10 +71,10 @@ test('returning to the window preserves all fields after a session recheck', asy
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ user: account })).mockReturnValueOnce(secondCheck);
   vi.stubGlobal('fetch', fetcher);
   render(<MemoryRouter initialEntries={['/events/new']}><App /></MemoryRouter>);
-  await screen.findByLabelText('Вопрос события');
+  const question = await screen.findByLabelText('Вопрос события');
   await fill();
   await act(async () => { window.dispatchEvent(new Event('focus')); });
-  expect(screen.queryByLabelText('Вопрос события')).toBeNull();
+  expect(screen.getByLabelText('Вопрос события')).toBe(question);
   await act(async () => { finishCheck(Response.json({ user: account })); });
   expect((await screen.findByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
   expect((screen.getByLabelText('Условие определения результата') as HTMLTextAreaElement).value).toBe('  По данным станции  ');

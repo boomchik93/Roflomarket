@@ -8,20 +8,12 @@
   letter-spacing: normal; text-transform: none; font-variant-numeric: tabular-nums;
   color: var(--color-brand); white-space: nowrap;
 }
-.spotlight .spotlight-label { flex-wrap: wrap; }
-.spotlight-label .trade-countdown {
-  margin-left: 7px; color: white; border-left: 1px solid #ffffff66; padding-left: 14px;
-}
-@media (max-width: 700px) {
-  .spotlight-label .trade-countdown { margin: 0; padding: 0; border: 0; width: 100%; }
-}
-
 .loading-shape { display: grid; gap: 12px; }
 .loading-shape > div {
   position: relative; overflow: hidden; display: grid; gap: 14px; padding: 18px;
-  background: white; border: 1px solid #ede3e6; border-radius: 17px;
+  background: white; border: 1px solid var(--winter-border-soft, #ede3e6); border-radius: 17px;
 }
-.loading-shape > div span { display: block; border-radius: 8px; background: #f0e7e9; height: 13px; }
+.loading-shape > div span { display: block; border-radius: 8px; background: var(--winter-tint, #f0e7e9); height: 13px; }
 .loading-shape > div span:first-child { width: 37%; }
 .loading-shape > div span:nth-child(2) { width: 92%; height: 24px; }
 .loading-shape > div span:nth-child(3) { width: 68%; }
@@ -38,27 +30,24 @@
 
 @keyframes market-glint { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @keyframes market-reveal { from { opacity: 0; translate: 0 5px; } }
-@keyframes market-fade { from { opacity: .35; } }
 @media (prefers-reduced-motion: no-preference) {
   .loading-shape > div::after {
     content: ""; position: absolute; inset: 0;
     background: linear-gradient(105deg,transparent 25%,#ffffffcc 50%,transparent 75%);
     animation: market-glint 1.55s ease-in-out infinite;
   }
-  .event-card, .spotlight-title span, .market-guide[open], .calendar, .time-options,
+  .event-card, .market-guide[open], .calendar, .time-options,
   .filter-menu[open] .filter-options { animation: market-reveal 180ms ease-out; }
-  .spotlight-title span { display: block; }
-  .spotlight .hero-art { animation: market-fade 300ms ease-out; }
-  .site-header nav a, button, .outcomes a, .home .event-card, .spotlight-info a, .filter-menu summary {
+  .site-header nav a, button, .outcomes a, .home .event-card, .filter-menu summary {
     transition: background-color 150ms, color 150ms, border-color 150ms, box-shadow 180ms, translate 160ms;
   }
   .filter-menu summary::after { transition: transform 160ms; }
-  .spotlight-info a span, .event-footer .more span { display: inline-block; transition: translate 160ms; }
+  .event-footer .more span { display: inline-block; transition: translate 160ms; }
   @media (hover: hover) {
     .home .event-card:hover { translate: 0 -3px; }
-    .spotlight-info a:hover span, .event-footer .more:hover span { translate: 3px 0; }
+    .event-footer .more:hover span { translate: 3px 0; }
   }
-  button:enabled:active, .outcomes a:active, .spotlight-info a:active { translate: 0 1px; }
+  button:enabled:active, .outcomes a:active { translate: 0 1px; }
 }
 
 
@@ -92,3 +81,4 @@
 .personal-result p { margin: 6px 0; }
 .personal-result .state-cat, .trade .state-cat { width: 116px; margin-bottom: 8px; }
 .operation-history .cat-win { width: 72px; margin: 0; }
+.theme-roflik img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }

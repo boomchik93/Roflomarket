@@ -97,7 +97,7 @@ test.each(['resolve', 'cancel'] as const)('after %s the account shows refreshed 
     await actor.click(screen.getByRole('button', { name: 'Отменить событие' }));
   }
   await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2));
-  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect(await screen.findByText('1225')).toBeTruthy();
 });
 
@@ -156,8 +156,10 @@ test('public feed opens the selected outcome and restores filters without anothe
   await actor.click(back);
   expect(await screen.findByDisplayValue('snow')).toBeTruthy();
   await screen.findByText(event.question);
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    '/api/auth/session', '/api/events' + search, '/api/events/' + id, '/api/events' + search,
+  const paths = request.mock.calls.map(([url]) => url);
+  expect(paths.filter(url => url === '/api/auth/session')).toHaveLength(1);
+  expect(paths.filter(url => url !== '/api/auth/session')).toEqual([
+    '/api/events' + search, '/api/events/' + id, '/api/events' + search,
   ]);
 });
 
@@ -259,7 +261,7 @@ test('account shows updated balance and positions after buying shares', async ()
   await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
   await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
   await screen.findByText('Покупка выполнена');
-  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
   expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
 });

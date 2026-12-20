@@ -266,6 +266,37 @@ test("logout clears the authenticated view only after the server confirms it", a
   expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/logout");
 });
 
+test("the public feed works when the session check is unavailable", async () => {
+  let finishSession!: (response: Response) => void;
+  const delayedSession = new Promise<Response>(resolve => { finishSession = resolve; });
+  stubAuthFetch(vi.fn(async path => path === "/api/auth/session"
+    ? delayedSession
+    : json({ items: [], hasMore: false })));
+  open("/");
+  expect(await screen.findByRole("heading", { name: "Лента событий" })).toBeTruthy();
+  expect(await screen.findByText(/Событий не найдено/)).toBeTruthy();
+  await act(async () => finishSession(json({}, 503)));
+  expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Войти" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /Создать событие/ })).toBeNull();
+});
+
+test.each(["/", "/events/event-1", "/events/new"])("logout from %s opens login after confirmation", async (path) => {
+  let endLogout!: (response: Response) => void;
+  const logoutResult = new Promise<Response>(resolve => { endLogout = resolve; });
+  stubAuthFetch(vi.fn(async (url: string) => {
+    if (url === "/api/auth/session") return json({ user });
+    if (url === "/api/auth/logout") return logoutResult;
+    if (url === "/api/events/event-1") return json({}, 404);
+    return json({ items: [], hasMore: false });
+  }));
+  open(path);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Выйти" }));
+  expect(screen.queryByLabelText("Логин")).toBeNull();
+  await act(async () => endLogout(new Response(null, { status: 204 })));
+  expect(await screen.findByLabelText("Логин")).toBeTruthy();
+});
+
 test("logout failure checks the session before preserving the account", async () => {
   const fetchMock = vi
     .fn()
@@ -282,17 +313,22 @@ test("logout failure checks the session before preserving the account", async ()
   expect(screen.getByRole("button", { name: "Выйти" })).toBeTruthy();
 });
 
-test("a lost logout response shows the guest when the server ended the session", async () => {
-  stubAuthFetch(vi.fn()
-    .mockResolvedValueOnce(json({ user }))
-    .mockRejectedValueOnce(new TypeError("lost response"))
-    .mockResolvedValueOnce(json({ user: null })));
+test.each(["/account", "/"])("a lost logout response on %s still opens login when the server ended the session", async (path) => {
+  let current: typeof user | null = user;
+  stubAuthFetch(vi.fn(async (url: string) => {
+    if (url === "/api/auth/session") return json({ user: current });
+    if (url === "/api/auth/logout") {
+      current = null;
+      throw new TypeError("lost response");
+    }
+    return json({ items: [], hasMore: false });
+  }));
   const actor = userEvent.setup();
-  open("/account");
-  await screen.findByRole("heading", { name: "polina_2026" });
-  await actor.click(screen.getByRole("button", { name: "Выйти" }));
+  open(path);
+  await actor.click(await screen.findByRole("button", { name: "Выйти" }));
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
+  expect(screen.queryByText(/Не удалось подтвердить выход/)).toBeNull();
 });
 
 test("a failed session check after logout does not show stale account data", async () => {

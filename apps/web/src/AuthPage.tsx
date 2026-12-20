@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, getSession, login, register, type User } from "./api";
 import { beginAuthenticationChange } from "./authEvents";
+import { ThemeRoflik } from "./MarketFeedback";
 
 type FieldErrors = { login?: string; password?: string };
 
@@ -163,6 +164,7 @@ export function AuthPage({
     <main id="main-content" tabIndex={-1} className="auth-layout">
       <section className="auth-intro" aria-label="О проекте">
         <div>
+          <ThemeRoflik className="auth-roflik" />
           <p className="intro-label">ПРОГНОЗЫ ВМЕСТЕ С ДРУЗЬЯМИ</p>
           <h1>Ставь на обещания друзей.</h1>
           <p>Выбирай исход и следи за событиями. Только игровые тугрики.</p>

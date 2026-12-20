@@ -1,10 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import roflik from './roflik.svg';
+import { AtmosphereTheme } from './SiteAtmosphere';
 import './market-feedback.css';
 
 export function Roflik({ mood }: { mood: 'loading' | 'empty' | 'missing' | 'error' | 'buy' | 'sell' | 'win' | 'loss' }) {
-  return <img className={'state-cat cat-' + mood} src={roflik + '#' + mood}
+  const winter = useContext(AtmosphereTheme) === 'winter';
+  return <img className={'state-cat cat-' + mood} src={roflik + '#' + (winter ? 'winter-' : '') + mood}
     width="140" height="123" alt="" />;
+}
+
+export function ThemeRoflik({ className }: { className: string }) {
+  const theme = useContext(AtmosphereTheme);
+  const [pose, setPose] = useState({ theme, changing: false });
+  if (pose.theme !== theme) setPose({ theme, changing: true });
+
+  const scene = pose.changing
+    ? (pose.theme === 'winter' ? '#feed-dress' : '#feed-undress')
+    : (pose.theme === 'winter' ? '#winter' : '');
+
+  return <span className={'theme-roflik ' + className} aria-hidden="true">
+    <img key={scene} src={roflik + scene} alt="" />
+  </span>;
 }
 
 function duration(ms: number) {

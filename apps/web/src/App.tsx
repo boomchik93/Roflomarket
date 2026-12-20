@@ -1,6 +1,6 @@
 import { Roflik, Skeleton } from './MarketFeedback';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthPage } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
@@ -12,6 +12,8 @@ import "./styles.css";
 import { Guide } from "./Landing";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
+import { AtmosphereToggle, SiteAtmosphere, useAtmosphere } from "./SiteAtmosphere";
+import { SiteFooter } from "./SiteFooter";
 
 type Session =
   | { status: "loading" | "unavailable" | "guest" }
@@ -73,18 +75,33 @@ function Account({ session, showPrivateData, positionsVersion, activity, setActi
 }
 
 export function App() {
+  const atmosphere = useAtmosphere();
   const location = useLocation();
+  const navigate = useNavigate();
   const [session, setSession] = useState<Session>({ status: "loading" });
   const [positionsVersion, setPositionsVersion] = useState(0);
   const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const logoutRequested = useRef(false);
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
-  const refreshSession = useCallback(async () => {
+
+  useEffect(() => {
+    if (!logoutRequested.current || logoutBusy) return;
+    if (session.status === "guest") {
+      logoutRequested.current = false;
+      setLogoutError("");
+      navigate("/login", { replace: true });
+    } else if (session.status === "signed-in") {
+      logoutRequested.current = false;
+    }
+  }, [session.status, logoutBusy, navigate]);
+
+  const refreshSession = useCallback(async (background = false) => {
     const version = ++sessionVersion.current;
-    setSession(current => current.status === "guest" ? current : { status: "loading" });
+    if (!background) setSession(current => current.status === "guest" ? current : { status: "loading" });
     try {
       const user = await getSession();
       if (version === sessionVersion.current)
@@ -98,17 +115,10 @@ export function App() {
   const reconcileSession = useCallback(() => {
     if (!pendingAuth.current) void refreshSession();
   }, [refreshSession]);
-  const refreshAfterTrade = useCallback(async () => {
+  const refreshAfterTrade = useCallback(() => {
     setPositionsVersion(version => version + 1);
-    const version = ++sessionVersion.current;
-    try {
-      const user = await getSession();
-      if (version === sessionVersion.current)
-        setSession(user ? { status: "signed-in", user } : { status: "guest" });
-    } catch {
-      if (version === sessionVersion.current) setSession({ status: "unavailable" });
-    }
-  }, []);
+    void refreshSession(true);
+  }, [refreshSession]);
   useEffect(() => {
     const unsubscribe = subscribeToAuthenticationChanges(({ phase, source, pending }) => {
       pendingAuth.current = pending;
@@ -123,21 +133,22 @@ export function App() {
         void refreshSession();
       }
     });
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') reconcileSession();
+    const recheckInBackground = () => {
+      if (document.visibilityState === 'visible' && !pendingAuth.current) void refreshSession(true);
     };
-    window.addEventListener('focus', reconcileSession);
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', recheckInBackground);
+    document.addEventListener('visibilitychange', recheckInBackground);
     void refreshSession();
     return () => {
       sessionVersion.current++;
       unsubscribe();
-      window.removeEventListener('focus', reconcileSession);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', recheckInBackground);
+      document.removeEventListener('visibilitychange', recheckInBackground);
     };
-  }, [reconcileSession, refreshSession]);
+  }, [refreshSession]);
   async function signOut() {
     if (logoutBusy) return;
+    logoutRequested.current = true;
     setLogoutBusy(true);
     setLogoutError("");
     const finishAuthenticationChange = await beginAuthenticationChange();
@@ -156,45 +167,50 @@ export function App() {
     }
   }
   const eventPage = location.pathname.startsWith("/events/") && location.pathname !== "/events/new";
+  const accountPage = location.pathname === "/account";
+  const publicPage = location.pathname === "/" || eventPage;
+  const publicSessionError = session.status === "unavailable" && publicPage;
   const authenticated = (user: User) => {
     sessionVersion.current++;
     setSession(remoteChanged.current ? { status: "loading" } : { status: "signed-in", user });
   };
   return (
-    <>
+    <SiteAtmosphere theme={atmosphere.theme}>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className={location.pathname === "/account" ? "site-header account-header" : location.pathname === "/" || eventPage ? "site-header home-header" : "site-header"}>
+      <header className={accountPage ? "site-header account-header"
+        : location.pathname === "/" || eventPage ? "site-header home-header" : "site-header"}>
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
-        {location.pathname === "/account" && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
+        <AtmosphereToggle {...atmosphere} />
         <nav aria-label="Основная навигация">
           {eventPage && <Link className="desk-feed" to="/">События</Link>}
+          {accountPage && <Link className="navigation-link" to="/">Лента событий</Link>}
           {location.pathname === "/" && <Guide />}
           {session.status === "signed-in" ? (
             <>
               {eventPage && <Link className="join desk-create" to="/events/new">+ Создать событие</Link>}
-              {location.pathname === "/account" && <>
-                <Link className="account-header-create" to="/events/new">+ Создать событие</Link>
-                <span className="account-header-balance" aria-label="Баланс">◉ {session.user.balance}</span>
+              {accountPage ? <Link className="account-header-create" to="/events/new">+ Создать событие</Link> : <>
+                <Link className="header-account-link" to="/account">
+                  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
+                    stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <circle cx="10" cy="6.25" r="2.75" />
+                    <path d="M4.6 16v-1.1c0-2 2.4-3.5 5.4-3.5s5.4 1.5 5.4 3.5V16" />
+                  </svg>
+                  <span>Аккаунт</span>
+                </Link>
+                <button className="header-button header-logout" type="button" disabled={logoutBusy} onClick={signOut}>
+                  {logoutBusy ? "Выходим…" : "Выйти"}
+                </button>
               </>}
-              <Link className={location.pathname === "/account" ? "account-header-avatar" : undefined} to="/account" aria-label={location.pathname === "/account" ? `Профиль ${session.user.login}` : undefined}>{location.pathname === "/account" ? session.user.login.slice(0, 1).toUpperCase() : session.user.login}</Link>
-              {location.pathname !== '/account' && <button
-                className="header-button"
-                type="button"
-                disabled={logoutBusy}
-                onClick={signOut}
-              >
-                {logoutBusy ? "Выходим…" : "Выйти"}
-              </button>}
             </>
-          ) : session.status === "guest" ? (
+          ) : session.status === "guest" || publicSessionError ? (
             location.pathname === "/" ? <>
               <Link to="/login">Войти</Link>
               <Link className="join" to="/register">Создать аккаунт</Link>
             </> : location.pathname === "/login" || location.pathname === "/register"
-              ? <Link to="/">К событиям →</Link> : <Link to="/login">Войти</Link>
+              ? <Link className="navigation-link" to="/">К событиям →</Link> : <Link to="/login">Войти</Link>
           ) : null}
         </nav>
       </header>
@@ -203,11 +219,15 @@ export function App() {
           {logoutError}
         </p>
       )}
-      {session.status === "loading" ? (
+      {publicSessionError && <div className="global-error public-session-error">
+        <span role="status">Не удалось проверить сессию. События доступны для просмотра.</span>
+        <button type="button" className="primary-button" onClick={() => void refreshSession(true)}>Попробовать снова</button>
+      </div>}
+      {session.status === "loading" && !publicPage ? (
         <main id="main-content" tabIndex={-1} className="status-page">
           <Skeleton layout="session" label="Проверяем сессию…" />
         </main>
-      ) : session.status === "unavailable" ? (
+      ) : session.status === "unavailable" && !publicSessionError ? (
         <main id="main-content" tabIndex={-1} className="status-page">
           <Roflik mood="error"/>
           <p role="alert">Не удалось проверить сессию. Проверьте соединение.</p>
@@ -221,15 +241,14 @@ export function App() {
         </main>
       ) : (
         <Routes>
-          <Route path="/" element={<Events guest={session.status === "guest"} />} />
-          <Route
-  path="/events/new"
-  element={
-    session.status === "signed-in" && !logoutBusy
-      ? <CreateEvent key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} />
-      : <Navigate to="/login" state={{ from: "/events/new" }} replace />
-  }
-      />
+          <Route path="/" element={<Events guest={session.status !== "signed-in"} />} />
+          <Route path="/events/new" element={
+            session.status !== "signed-in"
+              ? <Navigate to="/login" state={{ from: "/events/new" }} replace />
+              : logoutBusy
+                ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
+                : <CreateEvent key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} />
+          } />
       <Route
         path="/events/:id"
         element={
@@ -292,13 +311,14 @@ export function App() {
                 <div className="content-card market-state">
                   <Roflik mood="missing"/>
                   <h1>Страница не найдена</h1>
-                  <Link to="/">Вернуться к ленте</Link>
+                  <Link className="navigation-link" to="/">Вернуться к ленте</Link>
                 </div>
               </main>
             }
           />
         </Routes>
       )}
-    </>
+      <SiteFooter />
+    </SiteAtmosphere>
   );
 }
