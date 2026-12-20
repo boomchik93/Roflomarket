@@ -366,9 +366,10 @@ test("the account reloads its balance and positions and links to the event", asy
   balance = "875";
   shares = "225";
   open("/account");
-  expect((await screen.findByRole("link", { name: "Будет ли снег?" })).getAttribute("href"))
+  expect(await screen.findByText("Будет ли снег?")).toBeTruthy();
+  expect((screen.getByRole("link", { name: "Подробнее" })).getAttribute("href"))
     .toBe("/events/event-1");
-  expect(screen.getByText("225")).toBeTruthy();
+  expect(screen.getByText("Да · 225 долей")).toBeTruthy();
   expect(screen.getByLabelText("Доступный баланс").textContent).toContain("875");
 });
 
@@ -386,5 +387,21 @@ test("a positions error leaves the wallet visible and can be retried", async () 
   expect(screen.getByLabelText("Доступный баланс").textContent).toContain("1000");
   available = true;
   await userEvent.setup().click(screen.getByRole("button", { name: "Повторить загрузку позиций" }));
+  expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
+});
+
+
+test("created events tab loads the user's events and opens their details", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path === "/api/auth/session") return json({ user });
+    if (path === "/api/me/positions?include=question") return json({ items: [] });
+    if (path === "/api/me/events") return json({ items: [{ id: "event-2", question: "Моё событие?" }] });
+    throw new Error("Unexpected request");
+  }));
+  open("/account");
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Созданные" }));
+  expect(await screen.findByText("Моё событие?")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Подробнее" }).getAttribute("href")).toBe("/events/event-2");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Мои позиции" }));
   expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
 });

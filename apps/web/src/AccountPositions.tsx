@@ -27,7 +27,7 @@ export function AccountPositions({ accountId, onSessionChanged }: {
   }, [accountId, attempt, onSessionChanged]);
 
   return <section className="account-positions" aria-labelledby="positions-title">
-    <h2 id="positions-title">Мои позиции</h2>
+    <h2 id="positions-title" className="visually-hidden">Мои позиции</h2>
     {state.kind === 'loading' && <p role="status">Загружаем позиции…</p>}
     {state.kind === 'error' && <div>
       <p role="alert">Не удалось загрузить позиции.</p>
@@ -39,9 +39,9 @@ export function AccountPositions({ accountId, onSessionChanged }: {
     {state.kind === 'loaded' && (state.items.length === 0
       ? <p>Открытых позиций пока нет.</p>
       : <ul>{state.items.map(position => <li key={position.eventId + ':' + position.outcome}>
-          <Link to={'/events/' + encodeURIComponent(position.eventId)}>{position.question}</Link>
-          <span>{position.outcome === 'YES' ? 'Да' : 'Нет'}</span>
-          <span>Долей: <strong>{position.shares}</strong></span>
+          <strong className="account-position-question">{position.question}</strong>
+          <span className="account-position-details">{position.outcome === 'YES' ? 'Да' : 'Нет'} · {position.shares} долей</span>
+          <Link className="account-position-link" to={'/events/' + encodeURIComponent(position.eventId)}>Подробнее <span aria-hidden="true">→</span></Link>
         </li>)}</ul>)}
   </section>;
 }
