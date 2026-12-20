@@ -95,3 +95,18 @@ test('SSH wrapper pins the host key and removes temporary credentials', t => {
   });
   assert.notEqual(invalid.status, 0);
 });
+
+test('restricted SSH guard denies arbitrary commands without running them', () => {
+  const guard = 'deploy/authorized-deploy-guard.sh';
+  const run = command => spawnSync('bash', [guard], {
+    env: { ...process.env, SSH_ORIGINAL_COMMAND: command }, encoding: 'utf8',
+  });
+  const status = run('roflomarket-status');
+  assert.equal(status.status, 0);
+  assert.equal(status.stdout.trim(), 'roflomarket-deploy-key-ok');
+  for (const command of ['', 'id', 'bash -s', `bash -s -- '${sha};id'`, `bash -s -- '${sha}' ; id`]) {
+    const result = run(command);
+    assert.notEqual(result.status, 0, command);
+    assert.equal(result.stdout, '');
+  }
+});
