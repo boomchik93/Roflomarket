@@ -40,7 +40,7 @@ function json(data: unknown, status = 200) {
 }
 function stubAuthFetch(fetchMock: (path: string, options?: RequestInit) => Promise<Response>) {
   vi.stubGlobal("fetch", (path: string, options?: RequestInit) =>
-    path === "/api/me/positions?include=question" ? Promise.resolve(json({ items: [] })) : fetchMock(path, options));
+    (path === "/api/me/positions?include=question" || path === "/api/me/profile") ? Promise.resolve(json({ items: [] })) : fetchMock(path, options));
 }
 function open(path: string) {
   render(
