@@ -5,6 +5,8 @@ import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
+import { AccountPositions } from "./AccountPositions";
+import { AccountEvents } from "./AccountEvents";
 import "./styles.css";
 import { Events } from "./Events";
 import { CreateEvent } from "./CreateEvent";
@@ -13,9 +15,12 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutBusy }: {
+function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged, onLogout, logoutBusy }: {
   session: Session;
   showPrivateData: boolean;
+  positionsVersion: number;
+  activity: "positions" | "created";
+  setActivity: (value: "positions" | "created") => void;
   onSessionChanged: () => void;
   onLogout: () => void;
   logoutBusy: boolean;
@@ -43,10 +48,19 @@ function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutB
         {['Репутация', 'Точность ставок', 'Всего ставок', 'Прибыль'].map(label =>
           <div className="account-stat" key={label}><strong aria-label="Нет данных">—</strong><p>{label}</p></div>)}
       </section>
-      <div className="account-wallet" aria-label="Доступный баланс">Кошелёк <span aria-hidden="true"> / </span> <span>{session.user.balance}</span> тугриков</div>
+      <div className="account-toolbar">
+        <div className="account-tabs" role="group" aria-label="Разделы кабинета">
+          <button type="button" className={activity === "positions" ? "active" : ""} aria-pressed={activity === "positions"} onClick={() => setActivity("positions")}>Мои позиции</button>
+          <button type="button" className={activity === "created" ? "active" : ""} aria-pressed={activity === "created"} onClick={() => setActivity("created")}>Созданные</button>
+        </div>
+        <div className="account-wallet" aria-label="Доступный баланс">Кошелёк <span aria-hidden="true"> / </span> <span>{session.user.balance}</span> тугриков</div>
+      </div>
       <div className="account-activity">
         {showPrivateData && (
           <>
+            {activity === "positions"
+              ? <AccountPositions key={positionsVersion} accountId={session.user.id} onSessionChanged={onSessionChanged} />
+              : <AccountEvents accountId={session.user.id} onSessionChanged={onSessionChanged} />}
             <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
             <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
           </>
@@ -59,6 +73,8 @@ function Account({ session, showPrivateData, onSessionChanged, onLogout, logoutB
 export function App() {
   const location = useLocation();
   const [session, setSession] = useState<Session>({ status: "loading" });
+  const [positionsVersion, setPositionsVersion] = useState(0);
+  const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const sessionVersion = useRef(0);
@@ -81,6 +97,7 @@ export function App() {
     if (!pendingAuth.current) void refreshSession();
   }, [refreshSession]);
   const refreshAfterTrade = useCallback(async () => {
+    setPositionsVersion(version => version + 1);
     const version = ++sessionVersion.current;
     try {
       const user = await getSession();
@@ -143,15 +160,20 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className="site-header">
+      <header className={location.pathname === "/account" ? "site-header account-header" : "site-header"}>
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
+        {location.pathname === "/account" && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
         <nav aria-label="Основная навигация">
           {session.status === "signed-in" ? (
             <>
-              <Link to="/account">{session.user.login}</Link>
+              {location.pathname === "/account" && <>
+                <Link className="account-header-create" to="/events/new">+ Создать событие</Link>
+                <span className="account-header-balance" aria-label="Баланс">◉ {session.user.balance}</span>
+              </>}
+              <Link className={location.pathname === "/account" ? "account-header-avatar" : undefined} to="/account" aria-label={location.pathname === "/account" ? `Профиль ${session.user.login}` : undefined}>{location.pathname === "/account" ? session.user.login.slice(0, 1).toUpperCase() : session.user.login}</Link>
               {location.pathname !== '/account' && <button
                 className="header-button"
                 type="button"
@@ -214,6 +236,9 @@ export function App() {
                 key={session.status === "signed-in" ? session.user.id : "guest"}
                 session={session}
                 showPrivateData={!logoutBusy}
+                positionsVersion={positionsVersion}
+                activity={activity}
+                setActivity={setActivity}
                 onSessionChanged={reconcileSession}
                 onLogout={signOut}
                 logoutBusy={logoutBusy}

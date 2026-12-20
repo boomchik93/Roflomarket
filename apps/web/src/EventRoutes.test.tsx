@@ -236,3 +236,30 @@ test('selecting an outcome in the form keeps the card selection in sync', async 
   await actor.click(screen.getByRole('link', { name: /Да ×2,00/ }));
   expect(within(form).getByRole('button', { name: 'Да' }).getAttribute('aria-pressed')).toBe('true');
 });
+
+test('account shows updated balance and positions after buying shares', async () => {
+  const account = { id: 'user-a', login: 'author001', balance: '1000' };
+  const terms = { eventId: id, outcome: 'YES', side: 'BUY', amount: '125', shares: '225',
+    unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' },
+    payout: '225', profit: '100', zeroProfit: false };
+  let bought = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/session') return Response.json({ user: { ...account, balance: bought ? '875' : '1000' } });
+    if (url === '/api/events/' + id) return Response.json(event);
+    if (url === '/api/events/' + id + '/quote') return Response.json(terms);
+    if (url === '/api/events/' + id + '/buy') { bought = true; return Response.json({ ...terms, id: 'trade', balance: '875', position: '225' }); }
+    if (url === '/api/me/positions?include=question') return Response.json({ items: bought ? [{ eventId: id, question: event.question, outcome: 'YES', shares: '225' }] : [] });
+    if (url === '/api/me/pending-results') return Response.json({ userId: account.id, items: [] });
+    if (url.startsWith('/api/me/history')) return Response.json({ ownerId: account.id, items: [], nextCursor: null });
+    throw new Error('Unexpected request: ' + url);
+  }));
+  const actor = userEvent.setup();
+  render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
+  await actor.type(await screen.findByRole('textbox'), '125');
+  await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
+  await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
+  await screen.findByText('Покупка выполнена');
+  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
+  expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
+});

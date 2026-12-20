@@ -99,6 +99,15 @@ test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async
     const changed = await post(path + 'buy', buy, b, 'retry');
     assert.equal(changed.status, 409);
     assert.equal((await changed.json()).quote.shares, '191');
+    const detailed = root + 'me/positions?include=question';
+    const ownPositions = await fetch(detailed, { headers: { cookie: a, 'x-expected-user-id': owners.get(a)! } });
+    assert.deepEqual(await ownPositions.json(), {
+      items: [{ eventId: id, question: 'Snow?', outcome: 'YES', shares: '225' }],
+    });
+    const switchedPositions = await fetch(detailed, { headers: { cookie: a, 'x-expected-user-id': owners.get(b)! } });
+    assert.equal(switchedPositions.status, 409);
+    assert.equal((await switchedPositions.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await fetch(detailed)).status, 401);
     assert.deepEqual(await (await positions(b)).json(), { items: [] });
   });
 
