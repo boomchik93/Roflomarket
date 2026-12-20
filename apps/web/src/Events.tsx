@@ -1,13 +1,12 @@
 import { PersonalResult } from './PersonalResult';
-import { Countdown, Roflik, Skeleton } from './MarketFeedback';
+import { Countdown, Roflik, Skeleton, ThemeRoflik } from './MarketFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { EventDesk } from './EventDesk';
 import { EventControls } from './EventControls';
 import { watchQuotes } from './quoteStream';
 import './events.css';
-import { Spotlight } from './Landing';
-import { MarketArt } from './MarketArt';
+import './quote-pair.css';
 
 type Side = 'YES' | 'NO';
 type Ratio = { numerator: string; denominator: string };
@@ -46,10 +45,11 @@ function OutcomeLinks({ event, search, detail }: { event: MarketEvent; search: s
   const quotes = event.quotes;
   if (!quotes) return null;
   return <>
-      <div className="outcomes">{(['YES','NO'] as const).map(side => {
+      <div className={detail ? 'outcomes' : 'outcomes quote-pair'}>{(['YES','NO'] as const).map(side => {
         const query = new URLSearchParams(params);
         query.set('outcome', side);
-        return <Link key={side} replace={detail} to={href + '?' + query} aria-current={detail && selected === side || undefined}>
+        return <Link key={side} replace={detail} to={href + '?' + query} className={detail ? undefined : 'quote-pair-item'}
+          data-outcome={side} aria-current={detail && selected === side || undefined}>
           {labels[side]} <b>{coefficient(quotes[side].multiplier)}</b>
         </Link>;
       })}</div>
@@ -65,22 +65,39 @@ export function EventCard({ event, search = '', detail = false, stale = false, d
   const time = event.closedAt ?? event.closesAt;
   const Heading = detail ? 'h1' : 'h2';
   return <article id={event.id} className={detail ? 'event-card detail' : 'event-card'}>
+    {!detail && <span className="winter-card-glass" aria-hidden="true" />}
     <div className="event-meta">
-      <span className={'status ' + event.status}>{statuses[event.status]}</span>
+      <span className={'status ' + event.status}>
+        {event.status === 'AWAITING_OUTCOME' && <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"
+          fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <circle cx="8" cy="8" r="6.25" />
+          <path d="M8 4.5V8l2.4 1.4" />
+        </svg>}
+        {statuses[event.status]}
+      </span>
       {desk ? event.status === 'OPEN' && <Countdown closesAt={event.closesAt}/> : <time dateTime={time}>{event.status === 'OPEN' ? 'До ' : ''}{date.format(new Date(time))}</time>}
     </div>
-    <Heading>{detail ? event.question : <>
-      <MarketArt small question={event.question}/>
-      <Link to={href + search}>{event.question}</Link>
-    </>}</Heading>
+    <Heading>{detail ? event.question : <Link to={href + search}>{event.question}</Link>}</Heading>
     {desk && <div className="event-byline">
       {event.creatorLogin && <span>Автор · <b>{event.creatorLogin}</b></span>}
-      <time dateTime={time}>{event.status === 'OPEN' ? 'Закрытие' : 'Торги закрыты'} · {date.format(new Date(time))}</time>
+      <time dateTime={time}>Закрытие · {date.format(new Date(time))}</time>
     </div>}
     {detail && <><h2>Условие результата</h2><p>{event.resolutionCriteria}</p></>}
-    {event.outcome && <strong>Итог — {labels[event.outcome]}</strong>}
-    {event.status === 'CANCELLED' && <p>Событие отменено. Торги закрыты.</p>}
-    {event.status === 'AWAITING_OUTCOME' && <p>Торги закрыты. Ждём решения автора.</p>}
+    {event.status !== 'OPEN' && <div className="closed-trading">
+      <span className="closed-trading-icon" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+          strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="4" y="9" width="12" height="8" rx="2" />
+          <path d="M7 9V6a3 3 0 0 1 6 0v3m-3 3v2" />
+        </svg>
+      </span>
+      <div>
+        <strong>Торги закрыты</strong>
+        {event.status === 'AWAITING_OUTCOME' && <span>Ждём решения автора</span>}
+        {event.status === 'CANCELLED' && <span>Событие отменено</span>}
+        {event.status === 'RESOLVED' && event.outcome && <span>Итог — {labels[event.outcome]}</span>}
+      </div>
+    </div>}
     {!desk && event.status === 'OPEN' && event.quotes && <>
       <div className="quote-heading">
       <div className="quote-title">{stale ? 'Последние известные котировки' : 'Текущие котировки'}</div>
@@ -178,11 +195,11 @@ export function EventView({ state, search, retry, stale, detail }: { detail?: bo
     return '/?' + next;
   };
   return <>
-    {!state.items.length && <p className="market-state" role="status"><Roflik mood="empty"/>Событий не найдено. <Link to="/">Показать все события</Link></p>}
+    {!state.items.length && <p className="market-state" role="status"><Roflik mood="empty"/>Событий не найдено. <Link className="navigation-link" to="/">Показать все события</Link></p>}
     <div className="event-grid">{state.items.map(event => <EventCard key={event.id} event={event} search={search} stale={stale} />)}</div>
     {(page > 1 || state.hasMore) && <nav aria-label="Страницы">
-      {page > 1 && <Link to={link(page-1)}>← Назад</Link>} Страница {page}
-      {state.hasMore && <Link to={link(page+1)}>Далее →</Link>}
+      {page > 1 && <Link className="navigation-link" to={link(page-1)}>← Назад</Link>} Страница {page}
+      {state.hasMore && <Link className="navigation-link" to={link(page+1)}>Далее →</Link>}
     </nav>}
   </>;
 }
@@ -280,17 +297,18 @@ export function Events({ guest = false, balance, userId, onTradeExecuted, onSess
     return () => clearInterval(timer);
   }, [collectQuotes, path]);
   return <main id="main-content" tabIndex={-1} className={detail ? 'events event-page' : 'events home'}>
-    {detail ? <Link className="back" to={'/' + feed + '#' + id}>← К списку событий</Link> : <>
-      {!feed && result?.path === path && typeof result.state === 'object' && 'items' in result.state &&
-        <Spotlight events={result.state.items} />}
+    {detail ? <Link className="back navigation-link" to={'/' + feed + '#' + id}>← К списку событий</Link> : <>
       <div className="feed-heading">
         <h1>Лента событий</h1>
         {live === 'current' && <span className="live-tag">Обновляется онлайн</span>}
+        <ThemeRoflik className="feed-roflik" />
         {!guest && <Link className="create-link" to="/events/new"><span aria-hidden="true">＋ </span>Создать событие</Link>}
       </div>
-      {params.get('filter') !== 'finished' && <p className="feed-tip">{guest
-        ? 'Выберите «Да» или «Нет», чтобы открыть условия. Для расчёта в игровых тугриках войдите в аккаунт.'
-        : 'Выберите «Да» или «Нет» и укажите сумму. Тугрики спишутся только после подтверждения.'}</p>}
+      {params.get('filter') !== 'finished' && <p className="feed-tip">
+        <strong>Выберите «Да» или «Нет»</strong>{guest
+          ? ', чтобы открыть условия. Для расчёта в игровых тугриках войдите в аккаунт.'
+          : ' и укажите сумму. Тугрики спишутся только после подтверждения.'}
+      </p>}
       <form key={feed} role="search" onSubmit={event => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);

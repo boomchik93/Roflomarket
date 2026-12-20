@@ -143,7 +143,7 @@ test('public feed opens the selected outcome and restores filters without anothe
   const search = '?q=snow&filter=open&sort=late&page=2';
   const request = open('/' + search, url => url === '/api/events/' + id
     ? Response.json(event) : Response.json({ items: [event], hasMore: false }));
-  await screen.findByText(event.question);
+  await screen.findByRole('link', { name: event.question });
   expect(screen.getByRole('main').id).toBe('main-content');
   expect(screen.getByRole('link', { name: 'Перейти к содержимому' }).getAttribute('href')).toBe('#main-content');
   await actor.click(await screen.findByRole('link', { name: /Нет ×2,00/ }));
@@ -155,7 +155,7 @@ test('public feed opens the selected outcome and restores filters without anothe
   expect(back.getAttribute('href')).toBe('/' + search + '#' + id);
   await actor.click(back);
   expect(await screen.findByDisplayValue('snow')).toBeTruthy();
-  await screen.findByText(event.question);
+  await screen.findByRole('link', { name: event.question });
   const paths = request.mock.calls.map(([url]) => url);
   expect(paths.filter(url => url === '/api/auth/session')).toHaveLength(1);
   expect(paths.filter(url => url !== '/api/auth/session')).toEqual([
@@ -266,22 +266,11 @@ test('account shows updated balance and positions after buying shares', async ()
   expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
 });
 
-test('spotlight lists open events only and links to the selected event', async () => {
-  const actor = userEvent.setup();
-  const next = { ...event, id: 'event-two', question: 'Кто победит в финале?' };
-  const closed = { ...event, id: 'closed', status: 'CANCELLED', quotes: null };
-  open('/', () => Response.json({ items: [closed, event, next], hasMore: false }));
-  const slides = within(await screen.findByRole('region', { name: 'События в фокусе' }));
-  const link = () => slides.getByRole('link', { name: 'Открыть событие' }).getAttribute('href');
-  expect(link()).toBe('/events/' + id);
-  await actor.click(slides.getByRole('button', { name: 'Следующее событие' }));
-  expect(link()).toBe('/events/event-two');
-  await actor.click(slides.getByRole('button', { name: 'Следующее событие' }));
-  expect(link()).toBe('/events/' + id);
-});
-
-test('search results skip the spotlight', async () => {
-  open('/?q=snow', () => Response.json({ items: [event], hasMore: false }));
-  await screen.findByText(event.question);
+test('home shows events without illustrations or spotlight, with the mascot above the feed', async () => {
+  open('/', () => Response.json({ items: [event], hasMore: false }));
+  const card = await screen.findByRole('article');
+  expect(within(card).getByRole('link', { name: event.question }).getAttribute('href')).toBe('/events/' + id);
+  expect(card.querySelector('img, .mini-art')).toBeNull();
   expect(screen.queryByRole('region', { name: 'События в фокусе' })).toBeNull();
+  expect(screen.getByRole('main').querySelector('.feed-heading .feed-roflik')).toBeTruthy();
 });

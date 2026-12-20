@@ -54,6 +54,85 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("the winter background survives navigation and reload and can be turned off", async () => {
+  const actor = userEvent.setup();
+  const storageKey = "roflomarket:atmosphere";
+  localStorage.removeItem(storageKey);
+  try {
+    stubAuthFetch(async path => json(path === "/api/events" ? { items: [], hasMore: false } : { user: null }));
+    open("/login");
+    const winter = screen.getByRole("button", { name: "Зимний" });
+    expect(winter.getAttribute("aria-pressed")).toBe("false");
+    await actor.click(winter);
+    expect(document.querySelector(".winter-snow")).toBeTruthy();
+
+    await actor.click(await screen.findByRole("link", { name: "К событиям →" }));
+    await screen.findByRole("heading", { name: "Лента событий" });
+    expect(document.querySelector(".site-atmosphere")?.getAttribute("data-atmosphere")).toBe("winter");
+    await screen.findByText(/Событий не найдено/);
+    expect(document.querySelector(".cat-empty")?.getAttribute("src")).toContain("#winter-empty");
+    expect(document.querySelectorAll(".winter-snow")).toHaveLength(2);
+    const mascot = () => document.querySelector(".feed-roflik img");
+    expect(mascot()?.getAttribute("src")).toMatch(/#winter$/);
+
+    await actor.click(screen.getByRole("button", { name: "Обычный" }));
+    expect(mascot()?.getAttribute("src")).toMatch(/#feed-undress$/);
+    await actor.click(screen.getByRole("button", { name: "Зимний" }));
+    expect(mascot()?.getAttribute("src")).toMatch(/#feed-dress$/);
+    const dressedMascot = mascot();
+    await actor.click(screen.getByRole("button", { name: "Зимний" }));
+    expect(mascot()).toBe(dressedMascot);
+
+    cleanup();
+    open("/login");
+    expect(screen.getByRole("button", { name: "Зимний" }).getAttribute("aria-pressed")).toBe("true");
+    await actor.click(screen.getByRole("button", { name: "Обычный" }));
+    expect(document.querySelector(".winter-snow")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBe("regular");
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});
+
+test("theme transitions keep the latest choice and respect reduced motion", async () => {
+  const actor = userEvent.setup();
+  const storageKey = "roflomarket:atmosphere";
+  const start = vi.fn<(update: () => void) => void>();
+  const ownTransition = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+  const matchMedia = vi.fn().mockReturnValue({ matches: true });
+  localStorage.removeItem(storageKey);
+  vi.stubGlobal("matchMedia", matchMedia);
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+  try {
+    stubAuthFetch(async () => json({ user: null }));
+    open("/login");
+    const regular = screen.getByRole("button", { name: "Обычный" });
+    const winter = screen.getByRole("button", { name: "Зимний" });
+
+    await actor.click(winter);
+    await actor.click(regular);
+    expect(start).toHaveBeenCalledTimes(2);
+    await act(async () => { start.mock.calls[0][0](); start.mock.calls[1][0](); });
+    expect(regular.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".winter-snow")).toBeNull();
+
+    await actor.click(winter);
+    expect(winter.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => start.mock.calls[2][0]());
+    expect(winter.getAttribute("aria-pressed")).toBe("true");
+
+    matchMedia.mockReturnValue({ matches: false });
+    await actor.click(regular);
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(regular.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem(storageKey)).toBe("regular");
+  } finally {
+    if (ownTransition) Object.defineProperty(document, "startViewTransition", ownTransition);
+    else Reflect.deleteProperty(document, "startViewTransition");
+    localStorage.removeItem(storageKey);
+  }
+});
+
 test("keyboard users can find the link to the current main content", async () => {
   stubAuthFetch(vi.fn().mockResolvedValue(json({ user: null })));
   const actor = userEvent.setup();

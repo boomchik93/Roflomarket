@@ -1,0 +1,44 @@
+.quote-pair, .outcomes.quote-pair { display: flex; align-items: center; gap: 9px; }
+.quote-pair .quote-pair-item {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 13px;
+  border: 1px solid var(--feed-outcome-border);
+  border-radius: 10px;
+  background: var(--feed-outcome-bg);
+  color: var(--feed-outcome-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.quote-pair-item b { font-variant-numeric: tabular-nums; }
+.quote-pair-item[data-outcome=YES] {
+  --feed-outcome-bg: #edf5f0;
+  --feed-outcome-border: #cfdfd5;
+  --feed-outcome-ink: #315a46;
+  --feed-outcome-accent: #35664e;
+}
+.quote-pair-item[data-outcome=NO] {
+  --feed-outcome-bg: #f8ecef;
+  --feed-outcome-border: #efd7df;
+  --feed-outcome-ink: #7d354a;
+  --feed-outcome-accent: #873e54;
+}
+[data-atmosphere=winter] .quote-pair-item[data-outcome=YES] {
+  --feed-outcome-bg: #e8f4f3;
+  --feed-outcome-border: #c8dfdf;
+  --feed-outcome-ink: #285d62;
+  --feed-outcome-accent: #32676e;
+}
+[data-atmosphere=winter] .quote-pair-item[data-outcome=NO] {
+  --feed-outcome-bg: #fff3f5;
+  --feed-outcome-border: #edd2d9;
+  --feed-outcome-ink: #8a4052;
+  --feed-outcome-accent: #f9e3e8;
+  --feed-outcome-hover-border: #dfb1bd;
+  --feed-outcome-hover-ink: #803649;
+}
