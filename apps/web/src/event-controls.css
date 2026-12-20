@@ -1,0 +1,7 @@
+.event-controls { max-width: 800px; margin: 20px 0; padding: 22px; border: 1px solid var(--line); border-radius: 20px; }
+.event-controls h2 { margin: 0 0 14px; font-size: 20px; }
+.event-controls p { line-height: 1.5; overflow-wrap: anywhere; }
+.event-action-buttons { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.event-action-buttons fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.events .event-controls input { flex: initial; min-height: auto; }
+.event-confirm { padding: 12px 0; }

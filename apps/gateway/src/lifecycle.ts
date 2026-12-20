@@ -15,7 +15,7 @@ export function deadlineExpired(closedAt: Date, now: Date) {
   return now.getTime() > closedAt.getTime() + hours72;
 }
 
-function publicEvent(row: pg.QueryResultRow) {
+export function publicEvent(row: pg.QueryResultRow) {
   const closedAt = row.closed_at ? new Date(row.closed_at) : null;
   return {
     id: row.id, creatorId: row.creator_id, question: row.question,
@@ -95,12 +95,14 @@ export async function transition(pool: pg.Pool, userId: string, eventId: string,
 }
 
 // Each worker claims events under a row lock; failures are deferred and do not block the batch.
-export async function processDueEvents(pool: pg.Pool, settlement: Settlement = settleEvent) {
+export async function processDueEvents(pool: pg.Pool, settlement: Settlement = settleEvent,
+  onStatusChanged?: (id: string) => void) {
   const errors: string[] = [];
   const attempted: string[] = [];
   for (let i = 0; i < 100; i++) {
     const client = await pool.connect();
     let id: string | undefined;
+    let changed = false;
     try {
       await client.query('BEGIN');
       const candidates = await client.query(`
@@ -118,11 +120,13 @@ export async function processDueEvents(pool: pg.Pool, settlement: Settlement = s
       attempted.push(id);
       const now = (await client.query('SELECT clock_timestamp() AS now')).rows[0].now as Date;
       event = await effectiveClose(client, event, now);
+      changed = event.status !== candidates.rows[0].status;
       if (event.status === 'AWAITING_OUTCOME' && deadlineExpired(new Date(event.closed_at), now)) {
         await client.query('SAVEPOINT settlement');
         try {
           await settlement(client, id, { kind: 'cancel', automatic: true });
           await client.query("UPDATE events SET status='CANCELLED',outcome=NULL WHERE id=$1", [id]);
+          changed = true;
         } catch (error) {
           await client.query('ROLLBACK TO SAVEPOINT settlement');
           await client.query("UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute' WHERE id=$1", [id]);
@@ -136,7 +140,9 @@ export async function processDueEvents(pool: pg.Pool, settlement: Settlement = s
       if (id) await client.query(`UPDATE events SET cancellation_retry_at=clock_timestamp()+interval '1 minute'
         WHERE id=$1 AND ((status='OPEN' AND closes_at <= clock_timestamp())
           OR (status='AWAITING_OUTCOME' AND closed_at + interval '72 hours' < clock_timestamp()))`, [id]);
+      continue;
     } finally { client.release(); }
+    if (changed) onStatusChanged?.(id);
   }
   return { processed: attempted.length, errors };
 }

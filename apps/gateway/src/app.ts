@@ -1,9 +1,11 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { getEvent, listEvents } from './events.js';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { HttpError } from './http-error.js';
 import { trade, listPositions } from './trades.js';
+import { attachQuotes, MarketServer } from './quotes.js';
 import { listPendingResults, transition, type Settlement } from './lifecycle.js';
 import { listHistory } from './history.js';
 import { serveWeb } from './web.js';
@@ -100,7 +102,7 @@ function validateEvent(data: Data) {
   return { question: (data.question as string).trim(), resolutionCriteria: (data.resolutionCriteria as string).trim(), closesAt: date.toISOString() };
 }
 export function createApp(pool = new pg.Pool({ connectionString: process.env.DATABASE_URL }), settlement?: Settlement) {
-  return createServer((req, res) => {
+  const server = new MarketServer((req, res) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const path = url.pathname;
@@ -146,7 +148,17 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       if (req.method === 'GET' && path === '/api/me/positions') {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
-        return send(res, 200, await listPositions(pool, user.id));
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
+        return send(res, 200, await listPositions(pool, user.id, url.searchParams.get('include') === 'question'));
+      }
+      if (req.method === 'GET' && path === '/api/me/events') {
+        const user = await getUser(pool, req);
+        if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
+        const result = await pool.query('SELECT id, question FROM events WHERE creator_id=$1 ORDER BY closes_at DESC, id', [user.id]);
+        return send(res, 200, { items: result.rows });
       }
       if (req.method === 'GET' && path === '/api/me/pending-results') {
         const user = await getUser(pool, req);
@@ -159,24 +171,42 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
         return send(res, 200, await listHistory(pool, user.id, url.searchParams));
       }
+      if (req.method === 'GET' && path === '/api/events')
+        return send(res, 200, await listEvents(pool, url.searchParams));
+      const details = /^\/api\/events\/([^/]+)$/.exec(path);
+      if (req.method === 'GET' && details)
+        return send(res, 200, await getEvent(pool, details[1]));
       const market = /^\/api\/events\/([^/]+)\/(quote|buy|sell)$/.exec(path);
       if (req.method === 'POST' && market) {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
-        return send(res, 200, await trade(pool, user.id, market[1].toLowerCase(), market[2],
-          await readBody(req), req.headers['idempotency-key']));
+        const expectedUserId = req.headers['x-expected-user-id'];
+        if (!expectedUserId) invalid('X-Expected-User-Id');
+        if (expectedUserId !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
+        const id = market[1].toLowerCase();
+        const result = await trade(pool, user.id, id, market[2],
+          await readBody(req), req.headers['idempotency-key']);
+        if (market[2] !== 'quote') notify(id);
+        return send(res, 200, result);
       }
       const lifecycle = /^\/api\/events\/([^/]+)\/(close|resolve|cancel)$/.exec(path);
       if (req.method === 'POST' && lifecycle) {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
         const action = lifecycle[2] as 'close' | 'resolve' | 'cancel';
-        return send(res, 200, await transition(pool, user.id, lifecycle[1].toLowerCase(), action,
-          await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement));
+        const id = lifecycle[1].toLowerCase();
+        const result = await transition(pool, user.id, id, action,
+          await readBody(req, action !== 'resolve'), req.headers['idempotency-key'], settlement);
+        notifyStatus(id);
+        return send(res, 200, result);
       }
       if (req.method === 'POST' && path === '/api/events') {
         const user = await getUser(pool, req);
         if (!user) throw new HttpError(401, 'AUTH_REQUIRED');
+        const expectedUser = req.headers['x-expected-user-id'];
+        if (expectedUser !== undefined && expectedUser !== user.id) throw new HttpError(409, 'SESSION_CHANGED');
         const key = req.headers['idempotency-key'];
         if (typeof key !== 'string' || !key.trim() || key.length > 200) invalid();
         const event = validateEvent(await readBody(req));
@@ -203,4 +233,7 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       return send(res, 404, { error: 'Not found' });
     })().catch(e => error(res, e));
   });
+  const notify = attachQuotes(server, originAllowed);
+  const notifyStatus = (id: string) => notify('status:' + id);
+  return Object.assign(server, { notifyStatus });
 }

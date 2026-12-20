@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { createApp } from './app.js';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 
 test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async t => {
   const connectionString = process.env.DATABASE_URL;
@@ -24,13 +26,18 @@ test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async
   }
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const root = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/';
-  const post = (path: string, data: unknown, cookie = '', key: string = randomUUID()) =>
+  const owners = new Map<string, string>();
+  const post = (path: string, data: unknown, cookie = '', key: string = randomUUID(),
+    expectedUser = owners.get(cookie)) =>
     fetch(root + path, { method: 'POST', headers: { cookie, 'idempotency-key': key,
+      ...(expectedUser ? { 'x-expected-user-id': expectedUser } : {}),
       'content-type': 'application/json' }, body: JSON.stringify(data) });
   async function register(login: string) {
     const res = await post('auth/register', { login, password: 'testing123' });
     assert.equal(res.status, 201);
-    return res.headers.get('set-cookie')!.split(';')[0];
+    const cookie = res.headers.get('set-cookie')!.split(';')[0];
+    owners.set(cookie, (await res.json()).user.id);
+    return cookie;
   }
   const a = await register('trader_1'), b = await register('trader_2');
   async function market() {
@@ -57,16 +64,50 @@ test('A01 trading API on PostgreSQL', { skip: !process.env.DATABASE_URL }, async
     assert.deepEqual(await (await positions(a)).json(), { items: [] });
   });
 
-  await t.test('one debit for concurrent retries, changed terms require reconfirmation', async () => {
+  await t.test('an order cannot switch accounts between quote and execution', async () => {
+    const quote = { side: 'BUY', outcome: 'YES', amount: '125' };
+    assert.equal((await post(path + 'quote', quote, a)).status, 200);
+    for (const [action, body] of [
+      ['quote', quote], ['buy', buy], ['sell', { outcome: 'YES', shares: '225', expectedAmount: '125' }],
+    ] as const) {
+      const missing = await post(path + action, body, b, 'switch', '');
+      assert.equal(missing.status, 400);
+      assert.equal((await missing.json()).error.field, 'X-Expected-User-Id');
+      const switched = await post(path + action, body, b, 'switch', owners.get(a));
+      assert.equal(switched.status, 409);
+      assert.equal((await switched.json()).error.code, 'SESSION_CHANGED');
+    }
+    assert.equal((await pool.query('SELECT * FROM trades')).rowCount, 0);
+    assert.equal((await pool.query('SELECT * FROM accounts WHERE balance <> 1000')).rowCount, 0);
+  });
+
+  await t.test('two clients see a committed purchase, retries debit once and changed terms require reconfirmation', async t => {
+    const clients = [1, 2].map(() => new WebSocket(root.replace('http:', 'ws:') + 'quotes'));
+    t.after(() => clients.forEach(client => client.terminate()));
+    await Promise.all(clients.map(client => once(client, 'open', { signal: AbortSignal.timeout(5000) })));
+    const messages = Promise.all(clients.map(client => once(client, 'message', { signal: AbortSignal.timeout(5000) })));
     const responses = await Promise.all([1, 2].map(() => post(path + 'buy', buy, a, 'retry')));
+    for (const [message] of await messages) assert.equal(message.toString(), id);
     const first = await responses[0].json();
     assert.equal(first.balance, '875');
     assert.deepEqual(await responses[1].json(), first);
+    const wrongOwner = await post(path + 'buy', buy, a, 'retry', owners.get(b));
+    assert.equal(wrongOwner.status, 409);
+    assert.equal((await wrongOwner.json()).error.code, 'SESSION_CHANGED');
     const conflict = await post(path + 'buy', { ...buy, outcome: 'NO' }, a, 'retry');
     assert.equal((await conflict.json()).error.code, 'KEY_REUSED');
     const changed = await post(path + 'buy', buy, b, 'retry');
     assert.equal(changed.status, 409);
     assert.equal((await changed.json()).quote.shares, '191');
+    const detailed = root + 'me/positions?include=question';
+    const ownPositions = await fetch(detailed, { headers: { cookie: a, 'x-expected-user-id': owners.get(a)! } });
+    assert.deepEqual(await ownPositions.json(), {
+      items: [{ eventId: id, question: 'Snow?', outcome: 'YES', shares: '225' }],
+    });
+    const switchedPositions = await fetch(detailed, { headers: { cookie: a, 'x-expected-user-id': owners.get(b)! } });
+    assert.equal(switchedPositions.status, 409);
+    assert.equal((await switchedPositions.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await fetch(detailed)).status, 401);
     assert.deepEqual(await (await positions(b)).json(), { items: [] });
   });
 

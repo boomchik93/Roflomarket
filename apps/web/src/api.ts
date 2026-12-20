@@ -5,12 +5,13 @@ export class ApiError extends Error {
     public code: string,
     public field?: string,
     public uncertain = false,
+    public quote?: unknown,
   ) {
     super(code);
   }
 }
 
-async function request(path: string, options?: RequestInit): Promise<unknown> {
+export async function request(path: string, options?: RequestInit): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -45,6 +46,7 @@ async function request(path: string, options?: RequestInit): Promise<unknown> {
           ? error.field
           : undefined,
         response.status >= 500,
+        data && typeof data === "object" && "quote" in data ? data.quote : undefined,
       );
     }
     throw new ApiError("REQUEST_FAILED", undefined, response.status >= 500);
@@ -102,4 +104,40 @@ export async function register(
 }
 export async function logout(): Promise<void> {
   await request("/auth/logout", { method: "POST" });
+}
+
+export type NewEvent = { question: string; resolutionCriteria: string; closesAt: string };
+export async function createEvent(event: NewEvent, key: string, userId: string): Promise<string> {
+  const result = await request('/events', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': key, 'X-Expected-User-Id': userId },
+    body: JSON.stringify(event),
+  });
+  if (typeof result !== 'object' || result === null || !('id' in result) ||
+      typeof result.id !== 'string' || !('creatorId' in result) || result.creatorId !== userId)
+    throw new ApiError('INVALID_RESPONSE', undefined, true);
+  return result.id;
+}
+
+
+export type Position = { eventId: string; question: string; outcome: 'YES' | 'NO'; shares: string };
+
+function isPosition(value: unknown): value is Position {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Partial<Position>;
+  return typeof item.eventId === 'string' && typeof item.question === 'string' &&
+    (item.outcome === 'YES' || item.outcome === 'NO') &&
+    typeof item.shares === 'string' && /^[1-9]\d*$/.test(item.shares);
+}
+
+export async function getPositions(accountId: string, signal: AbortSignal): Promise<Position[]> {
+  const result = await request('/me/positions?include=question', {
+    signal,
+    headers: { 'X-Expected-User-Id': accountId },
+  });
+  if (typeof result !== 'object' || result === null || !('items' in result) ||
+    !Array.isArray(result.items) || !result.items.every(isPosition)) {
+    throw new ApiError('INVALID_RESPONSE', undefined, true);
+  }
+  return result.items;
 }

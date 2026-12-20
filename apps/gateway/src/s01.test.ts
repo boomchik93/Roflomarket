@@ -49,6 +49,10 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal((await post('/api/auth/login', registration)).status, 200);
     const event = { question: 'Будет ли снег?', resolutionCriteria: 'По данным метеостанции', closesAt: '2099-01-01T00:00:00Z' };
     assert.equal((await post('/api/events', event, { 'idempotency-key': 'guest' })).status, 401);
+    const wrongUser = await post('/api/events', event, { cookie: sessionCookie, 'idempotency-key': 'wrong-user', 'x-expected-user-id': 'another-user' });
+    assert.equal(wrongUser.status, 409);
+    assert.equal((await wrongUser.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 0);
     const headers = { cookie: sessionCookie, 'idempotency-key': 'same-key' };
     const events = await Promise.all([post('/api/events', event, headers), post('/api/events', event, headers)]);
     assert.deepEqual(events.map(r => r.status), [201, 201]);
@@ -63,6 +67,16 @@ test('S01 registration, sessions and event creation are atomic and idempotent', 
     assert.equal(tooLong.status, 400);
     assert.equal((await tooLong.json()).error.field, 'resolutionCriteria');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM events')).rows[0].n, 1);
+    assert.equal((await fetch(root + '/api/me/events')).status, 401);
+    const ownEvents = await fetch(root + '/api/me/events', { headers: { cookie: sessionCookie } });
+    const ownItems = (await ownEvents.json()).items;
+    assert.equal(ownItems.length, 1);
+    assert.equal(ownItems[0].question, event.question);
+    assert.equal((await fetch(root + '/api/me/events', { headers: { cookie: sessionCookie, 'x-expected-user-id': 'another-user' } })).status, 409);
+    const secondUser = await post('/api/auth/login', registration);
+    const secondCookie = secondUser.headers.get('set-cookie')!.split(';')[0];
+    assert.deepEqual((await (await fetch(root + '/api/me/events', { headers: { cookie: secondCookie } })).json()).items, []);
+
     const limit = await post('/api/events', { ...event, resolutionCriteria: ' ' + '😀'.repeat(500) + ' ' }, { ...headers, 'idempotency-key': 'criteria-limit' });
     assert.equal(limit.status, 201);
     assert.equal((await limit.json()).resolutionCriteria, '😀'.repeat(500));

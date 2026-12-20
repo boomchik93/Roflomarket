@@ -8,6 +8,8 @@ import { deadlineExpired, processDueEvents, transition, type Settlement } from '
 import { HttpError } from './http-error.js';
 import { trade } from './trades.js';
 import { createApp } from './app.js';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 
 test('result deadline includes exactly 72 hours', () => {
   const start = new Date('2030-01-01T00:00:00.000Z').getTime();
@@ -49,8 +51,35 @@ test('S02 lifecycle, locking and transactional settlement adapter', { skip: !pro
   const mock: Settlement = async (client, id, action) => {
     await client.query('INSERT INTO test_settlements(event_id,kind) VALUES ($1,$2)', [id, action.kind]);
   };
+  await t.test('automatic cancellation broadcasts the committed status exactly once', async t => {
+    const id = await event('-73 hours');
+    await pool.query("UPDATE events SET status='AWAITING_OUTCOME', closed_at=closes_at WHERE id=$1", [id]);
+    const socket = new WebSocket(url.replace('http:', 'ws:') + '/api/quotes');
+    t.after(() => socket.terminate());
+    await once(socket, 'open', { signal: AbortSignal.timeout(5000) });
+    const message = once(socket, 'message', { signal: AbortSignal.timeout(5000) });
+    const changes: string[] = [];
+    const notify = (eventId: string) => {
+      changes.push(eventId);
+      server.notifyStatus(eventId);
+    };
+    await processDueEvents(pool, async () => { throw new Error('retry'); }, notify);
+    assert.deepEqual(changes, []);
+    await pool.query('UPDATE events SET cancellation_retry_at=NULL WHERE id=$1', [id]);
+    await processDueEvents(pool, mock, notify);
+    assert.equal((await message)[0].toString(), 'status:' + id);
+    assert.equal((await (await fetch(url + '/api/events/' + id)).json()).status, 'CANCELLED');
+    await processDueEvents(pool, mock, notify);
+    assert.deepEqual(changes, [id]);
+  });
   await t.test('only author closes, replay is safe, and trade cannot happen after close', async () => {
     const id = await event('1 day');
+    const wrongSession = await fetch(url + '/api/events/' + id + '/close', { method: 'POST', headers: {
+      cookie: 'sid=' + authorToken, 'content-type': 'application/json', 'idempotency-key': 'mismatch', 'x-expected-user-id': outsider,
+    }, body: '{}' });
+    assert.equal(wrongSession.status, 409);
+    assert.equal((await wrongSession.json()).error.code, 'SESSION_CHANGED');
+    assert.equal((await pool.query('SELECT status FROM events WHERE id=$1', [id])).rows[0].status, 'OPEN');
     await assert.rejects(transition(pool, outsider, id, 'close', {}, 'foreign'), (e: unknown) => e instanceof HttpError && e.code === 'NOT_CREATOR');
     const [a, b] = await Promise.all([transition(pool, author, id, 'close', {}, 'same'), transition(pool, author, id, 'close', {}, 'same')]);
     assert.deepEqual(a, b);

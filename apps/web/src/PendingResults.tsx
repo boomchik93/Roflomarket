@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { subscribeToAuthenticationChanges } from './authEvents';
 import { createPendingResultsPoller, type PendingView } from './pendingResultsPoller';
 
@@ -10,7 +11,7 @@ export function PendingResultsView({ view }: { view: PendingView }) {
     <h2 id="pending-results-heading">Нужно указать результат</h2>
     <p>Торги по вашим событиям завершены, ожидается подтверждение исхода.</p>
     <ul>{view.items.map(item => <li key={item.id}>
-      {item.question} — до {new Date(item.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}
+      <Link to={'/events/' + encodeURIComponent(item.id)}>{item.question}</Link> — до {new Date(item.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}
     </li>)}</ul>
   </section>;
 }

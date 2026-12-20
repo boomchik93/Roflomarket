@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { afterEach, expect, test, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
+import { CreateEvent } from './CreateEvent';
+import { App } from './App';
+
+vi.mock('./quoteStream', () => ({ watchQuotes: () => () => {} }));
+
+function Destination() { const { id } = useParams(); return <p>Создано: {id}</p>; }
+function open(userId = 'user-a') {
+  render(<MemoryRouter initialEntries={['/events/new']}><Routes>
+    <Route path="/events/new" element={<CreateEvent userId={userId} onSessionChanged={() => {}} />} />
+    <Route path="/events/:id" element={<Destination />} />
+  </Routes></MemoryRouter>);
+}
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); });
+async function fill() {
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Вопрос события'), '  Будет снег?  ');
+  await user.type(screen.getByLabelText('Условие определения результата'), '  По данным станции  ');
+  await user.type(screen.getByLabelText('Дата и время окончания торгов'), '2099-01-01T12:30');
+  return user;
+}
+test('validates required fields and rejects a past date', async () => {
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  const user = userEvent.setup(); open();
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  expect(screen.getAllByRole('alert')).toHaveLength(3);
+  await user.type(screen.getByLabelText('Вопрос события'), 'Тест?');
+  await user.type(screen.getByLabelText('Условие определения результата'), 'По данным');
+  await user.type(screen.getByLabelText('Дата и время окончания торгов'), '2000-01-01T12:30');
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  expect(screen.getByRole('alert').textContent).toContain('в будущем');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+test('sends trimmed text and UTC with account and idempotency key', async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ id: 'event-1', creatorId: 'user-a' }, { status: 201 }));
+  vi.stubGlobal('fetch', fetcher); open(); const user = await fill();
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  expect(await screen.findByText('Создано: event-1')).toBeTruthy();
+  const [path, options] = fetcher.mock.calls[0];
+  expect(path).toBe('/api/events');
+  expect(options.headers['X-Expected-User-Id']).toBe('user-a');
+  expect(options.headers['Idempotency-Key']).toBeTruthy();
+  expect(JSON.parse(options.body)).toEqual({ question: 'Будет снег?', resolutionCriteria: 'По данным станции', closesAt: new Date('2099-01-01T12:30').toISOString() });
+});
+test('lost response survives reload and retries the same request and key', async () => {
+  const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json({ id: 'same', creatorId: 'user-a' }, { status: 201 }));
+  vi.stubGlobal('fetch', fetcher); open(); const user = await fill();
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Не удалось узнать');
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  cleanup(); open();
+  await user.click(screen.getByRole('button', { name: 'Проверить создание' }));
+  expect(await screen.findByText('Создано: same')).toBeTruthy();
+  expect(fetcher.mock.calls[1][1].body).toBe(fetcher.mock.calls[0][1].body);
+  expect(fetcher.mock.calls[1][1].headers['Idempotency-Key']).toBe(fetcher.mock.calls[0][1].headers['Idempotency-Key']);
+});
+test('pending attempts are isolated by account', () => {
+  sessionStorage.setItem('roflomarket:create-event:user-a', JSON.stringify({ key: 'key', event: { question: 'Личное', resolutionCriteria: 'По данным', closesAt: '2099-01-01T00:00:00Z' } }));
+  open('user-b');
+  expect(screen.queryByText('Личное')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Создать событие' })).toBeTruthy();
+});
+test('returning to the window preserves all fields after a session recheck', async () => {
+  let finishCheck!: (response: Response) => void;
+  const secondCheck = new Promise<Response>(resolve => { finishCheck = resolve; });
+  const account = { id: 'user-a', login: 'user_a123', balance: '1000' };
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ user: account })).mockReturnValueOnce(secondCheck);
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter initialEntries={['/events/new']}><App /></MemoryRouter>);
+  await screen.findByLabelText('Вопрос события');
+  await fill();
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(screen.queryByLabelText('Вопрос события')).toBeNull();
+  await act(async () => { finishCheck(Response.json({ user: account })); });
+  expect((await screen.findByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
+  expect((screen.getByLabelText('Условие определения результата') as HTMLTextAreaElement).value).toBe('  По данным станции  ');
+  expect((screen.getByLabelText('Дата и время окончания торгов') as HTMLInputElement).value).toBe('2099-01-01T12:30');
+});
+test('drafts are isolated by account and removed after successful creation', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ id: 'event-1', creatorId: 'user-a' }, { status: 201 })));
+  open('user-a');
+  const user = await fill();
+  cleanup();
+  open('user-b');
+  expect((screen.getByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('');
+  cleanup();
+  open('user-a');
+  expect((screen.getByLabelText('Вопрос события') as HTMLTextAreaElement).value).toBe('  Будет снег?  ');
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  await screen.findByText('Создано: event-1');
+  expect(sessionStorage.getItem('roflomarket:create-event-draft:user-a')).toBeNull();
+});
+test('a session mismatch keeps the pending request for the original account', async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ error: { code: 'SESSION_CHANGED' } }, { status: 409 }));
+  const onSessionChanged = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  render(<MemoryRouter><CreateEvent userId="user-a" onSessionChanged={onSessionChanged} /></MemoryRouter>);
+  const user = await fill();
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Сессия изменилась');
+  expect(onSessionChanged).toHaveBeenCalled();
+  expect(sessionStorage.getItem('roflomarket:create-event:user-a')).toBeTruthy();
+});
+test('a late successful response after leaving keeps the attempt for safe recovery', async () => {
+  let resolve!: (response: Response) => void;
+  const fetcher = vi.fn(() => new Promise<Response>(done => { resolve = done; }));
+  vi.stubGlobal('fetch', fetcher); open(); const user = await fill();
+  await user.click(screen.getByRole('button', { name: 'Создать событие' }));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  cleanup();
+  resolve(Response.json({ id: 'old-event', creatorId: 'user-a' }, { status: 201 }));
+  await Promise.resolve();
+  open();
+  expect(screen.getByRole('button', { name: 'Проверить создание' })).toBeTruthy();
+});

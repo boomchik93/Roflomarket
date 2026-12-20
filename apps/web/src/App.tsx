@@ -5,64 +5,76 @@ import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
 import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
+import { AccountPositions } from "./AccountPositions";
+import { AccountEvents } from "./AccountEvents";
 import "./styles.css";
+import { Events } from "./Events";
+import { CreateEvent } from "./CreateEvent";
 
 type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
-function Home({ session }: { session: Session }) {
-  return (
-    <main className="page-shell">
-      <div className="content-card">
-        <p className="eyebrow">РОФЛ-МАРКЕТ</p>
-        <h1>Лента событий</h1>
-        <p>
-          Здесь появятся события, за которыми можно следить вместе с друзьями.
-        </p>
-        {session.status === "guest" && (
-          <p>
-            <Link to="/login">Войти</Link> или{" "}
-            <Link to="/register">создать аккаунт</Link>
-          </p>
-        )}
-      </div>
-    </main>
-  );
-}
-
-function Account({ session, showPrivateData, onSessionChanged }: {
+function Account({ session, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged, onLogout, logoutBusy }: {
   session: Session;
   showPrivateData: boolean;
+  positionsVersion: number;
+  activity: "positions" | "created";
+  setActivity: (value: "positions" | "created") => void;
   onSessionChanged: () => void;
+  onLogout: () => void;
+  logoutBusy: boolean;
 }) {
   const location = useLocation();
   if (session.status === "guest")
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (session.status !== "signed-in") return null;
   return (
-    <main className="page-shell">
-      <section className="content-card">
-        <p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
-        <h1>Привет, {session.user.login}!</h1>
-        <p>Доступный баланс</p>
-        <p className="balance">
-          {session.user.balance} <span>тугриков</span>
-        </p>
+    <main id="main-content" tabIndex={-1} className="page-shell account-page">
+      <section className="account-profile" aria-label="Профиль">
+        <div className="account-avatar" aria-hidden="true">{session.user.login.slice(0, 1).toUpperCase()}</div>
+        <div className="account-identity">
+          <h1>{session.user.login}</h1>
+          <p>Участник Рофл-маркета</p>
+        </div>
+        <div className="account-actions">
+          <Link className="account-back" to="/">Назад к ленте</Link>
+          <button type="button" className="account-logout" disabled={logoutBusy} onClick={onLogout}>
+            {logoutBusy ? 'Выходим…' : 'Выйти'}
+          </button>
+        </div>
+      </section>
+      <section className="account-stats" aria-label="Статистика профиля">
+        {['Репутация', 'Точность ставок', 'Всего ставок', 'Прибыль'].map(label =>
+          <div className="account-stat" key={label}><strong aria-label="Нет данных">—</strong><p>{label}</p></div>)}
+      </section>
+      <div className="account-toolbar">
+        <div className="account-tabs" role="group" aria-label="Разделы кабинета">
+          <button type="button" className={activity === "positions" ? "active" : ""} aria-pressed={activity === "positions"} onClick={() => setActivity("positions")}>Мои позиции</button>
+          <button type="button" className={activity === "created" ? "active" : ""} aria-pressed={activity === "created"} onClick={() => setActivity("created")}>Созданные</button>
+        </div>
+        <div className="account-wallet" aria-label="Доступный баланс">Кошелёк <span aria-hidden="true"> / </span> <span>{session.user.balance}</span> тугриков</div>
+      </div>
+      <div className="account-activity">
         {showPrivateData && (
           <>
+            {activity === "positions"
+              ? <AccountPositions key={positionsVersion} accountId={session.user.id} onSessionChanged={onSessionChanged} />
+              : <AccountEvents accountId={session.user.id} onSessionChanged={onSessionChanged} />}
             <PendingResults accountId={session.user.id} onSessionChanged={onSessionChanged} />
             <OperationHistory accountId={session.user.id} onSessionChanged={onSessionChanged} />
           </>
         )}
-        <Link to="/">Вернуться к ленте</Link>
-      </section>
+      </div>
     </main>
   );
 }
 
 export function App() {
+  const location = useLocation();
   const [session, setSession] = useState<Session>({ status: "loading" });
+  const [positionsVersion, setPositionsVersion] = useState(0);
+  const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const sessionVersion = useRef(0);
@@ -84,6 +96,17 @@ export function App() {
   const reconcileSession = useCallback(() => {
     if (!pendingAuth.current) void refreshSession();
   }, [refreshSession]);
+  const refreshAfterTrade = useCallback(async () => {
+    setPositionsVersion(version => version + 1);
+    const version = ++sessionVersion.current;
+    try {
+      const user = await getSession();
+      if (version === sessionVersion.current)
+        setSession(user ? { status: "signed-in", user } : { status: "guest" });
+    } catch {
+      if (version === sessionVersion.current) setSession({ status: "unavailable" });
+    }
+  }, []);
   useEffect(() => {
     const unsubscribe = subscribeToAuthenticationChanges(({ phase, source, pending }) => {
       pendingAuth.current = pending;
@@ -136,23 +159,29 @@ export function App() {
   };
   return (
     <>
-      <header className="site-header">
+      <a className="skip-link" href="#main-content">Перейти к содержимому</a>
+      <header className={location.pathname === "/account" ? "site-header account-header" : "site-header"}>
         <Link className="brand" to="/">
           <span className="brand-mark">РМ</span>
           <span>Рофл-маркет</span>
         </Link>
+        {location.pathname === "/account" && session.status === "signed-in" && <Link className="account-header-search" to="/">Найти событие…</Link>}
         <nav aria-label="Основная навигация">
           {session.status === "signed-in" ? (
             <>
-              <Link to="/account">{session.user.login}</Link>
-              <button
+              {location.pathname === "/account" && <>
+                <Link className="account-header-create" to="/events/new">+ Создать событие</Link>
+                <span className="account-header-balance" aria-label="Баланс">◉ {session.user.balance}</span>
+              </>}
+              <Link className={location.pathname === "/account" ? "account-header-avatar" : undefined} to="/account" aria-label={location.pathname === "/account" ? `Профиль ${session.user.login}` : undefined}>{location.pathname === "/account" ? session.user.login.slice(0, 1).toUpperCase() : session.user.login}</Link>
+              {location.pathname !== '/account' && <button
                 className="header-button"
                 type="button"
                 disabled={logoutBusy}
                 onClick={signOut}
               >
                 {logoutBusy ? "Выходим…" : "Выйти"}
-              </button>
+              </button>}
             </>
           ) : session.status === "guest" ? (
             <Link to="/login">Войти</Link>
@@ -165,11 +194,11 @@ export function App() {
         </p>
       )}
       {session.status === "loading" ? (
-        <main className="status-page">
+        <main id="main-content" tabIndex={-1} className="status-page">
           <p role="status">Проверяем сессию…</p>
         </main>
       ) : session.status === "unavailable" ? (
-        <main className="status-page">
+        <main id="main-content" tabIndex={-1} className="status-page">
           <p role="alert">Не удалось проверить сессию. Проверьте соединение.</p>
           <button
             className="primary-button"
@@ -181,7 +210,25 @@ export function App() {
         </main>
       ) : (
         <Routes>
-          <Route path="/" element={<Home session={session} />} />
+          <Route path="/" element={<Events guest={session.status === "guest"} />} />
+          <Route
+  path="/events/new"
+  element={
+    session.status === "signed-in" && !logoutBusy
+      ? <CreateEvent key={session.user.id} userId={session.user.id} onSessionChanged={reconcileSession} />
+      : <Navigate to="/login" state={{ from: "/events/new" }} replace />
+  }
+      />
+      <Route
+        path="/events/:id"
+        element={
+          <Events
+            userId={session.status === "signed-in" && !logoutBusy ? session.user.id : undefined}
+            onTradeExecuted={() => void refreshAfterTrade()}
+            onSessionChanged={reconcileSession}
+          />
+        }
+      />
           <Route
             path="/account"
             element={
@@ -189,7 +236,12 @@ export function App() {
                 key={session.status === "signed-in" ? session.user.id : "guest"}
                 session={session}
                 showPrivateData={!logoutBusy}
+                positionsVersion={positionsVersion}
+                activity={activity}
+                setActivity={setActivity}
                 onSessionChanged={reconcileSession}
+                onLogout={signOut}
+                logoutBusy={logoutBusy}
               />
             }
           />
@@ -224,7 +276,7 @@ export function App() {
           <Route
             path="*"
             element={
-              <main className="page-shell">
+              <main id="main-content" tabIndex={-1} className="page-shell">
                 <div className="content-card">
                   <h1>Страница не найдена</h1>
                   <Link to="/">Вернуться к ленте</Link>
