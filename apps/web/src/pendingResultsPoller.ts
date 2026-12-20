@@ -23,13 +23,13 @@ export function createPendingResultsPoller({ accountId, onView, onSessionChanged
     controller = request;
     const isCurrent = () => active && generation === current;
     try {
-      const response = await fetcher('/api/me/pending-results', { signal: request.signal });
+      const response = await fetcher(`${import.meta.env.BASE_URL}api/me/pending-results`, { signal: request.signal });
       if (!isCurrent()) return;
       if (response.status === 401) { onView({ kind: 'guest' }); return; }
       if (!response.ok) throw new Error('Pending results unavailable');
       const result: { userId: string; items: PendingEvent[] } = await response.json();
       if (!isCurrent()) return;
-      const sessionResponse = await fetcher('/api/auth/session', { signal: request.signal });
+      const sessionResponse = await fetcher(`${import.meta.env.BASE_URL}api/auth/session`, { signal: request.signal });
       if (!isCurrent()) return;
       if (!sessionResponse.ok) throw new Error('Session unavailable');
       const session: { user: { id: string } | null } = await sessionResponse.json();

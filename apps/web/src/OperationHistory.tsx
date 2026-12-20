@@ -56,7 +56,7 @@ export function OperationHistory({ accountId, onSessionChanged }: {
     try {
       const params = new URLSearchParams({ limit: '20' });
       if (next) params.set('cursor', next);
-      const response = await fetch(`/api/me/history?${params}`, { signal: controller.signal });
+      const response = await fetch(`${import.meta.env.BASE_URL}api/me/history?${params}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 401) {
         setItems([]);
@@ -67,7 +67,7 @@ export function OperationHistory({ accountId, onSessionChanged }: {
       if (!response.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
       const page: Page = await response.json();
       if (controller.signal.aborted) return;
-      const sessionResponse = await fetch('/api/auth/session', { signal: controller.signal });
+      const sessionResponse = await fetch(`${import.meta.env.BASE_URL}api/auth/session`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (!sessionResponse.ok) throw new Error('Не удалось загрузить историю. Попробуйте ещё раз.');
       const session: { user: { id: string } | null } = await sessionResponse.json();
