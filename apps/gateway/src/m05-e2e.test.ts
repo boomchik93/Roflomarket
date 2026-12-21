@@ -19,7 +19,7 @@ test('M05: registration, trades, settlement and cancellation through the API', {
     await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
     await admin.end();
   });
-  for (const file of ['001_users_events.sql', '002_trades.sql', '003_event_lifecycle.sql', '003_history.sql']) {
+  for (const file of ['001_users_events.sql', '002_trades.sql', '003_event_lifecycle.sql', '003_history.sql', '004_profile.sql']) {
     await pool.query(await readFile(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   }
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
