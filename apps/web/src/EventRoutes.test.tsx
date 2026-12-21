@@ -262,6 +262,8 @@ test('account shows updated balance and positions after buying shares', async ()
   await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
   await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
   await screen.findByText('Покупка выполнена');
+  const navigation = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+  expect(await navigation.findByTitle('Баланс: 875 ₮')).toBeTruthy();
   await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
   expect(await screen.findByRole('link', { name: /Да 225 долей/ })).toBeTruthy();

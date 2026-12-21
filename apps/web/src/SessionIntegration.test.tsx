@@ -102,16 +102,18 @@ test("never displays the new session's history and notifications in the previous
 
   open("/account");
   await screen.findByRole("heading", { name: "test_user" });
-  expect(screen.getByText("1000")).toBeTruthy();
+  expect(screen.getByLabelText("Доступный баланс").textContent).toContain("1000");
 
   await act(async () => releasePrivateData());
   expect(screen.queryByText("Операция нового аккаунта")).toBeNull();
   expect(screen.queryByText("Уведомление нового аккаунта", { exact: false })).toBeNull();
   expect(screen.getByText("Проверяем сессию…")).toBeTruthy();
+  expect(screen.queryAllByTitle(/^Баланс:/)).toHaveLength(0);
 
   await act(async () => releaseSession());
   expect(await screen.findByRole("heading", { name: "other_user" })).toBeTruthy();
-  expect(screen.getByText("800")).toBeTruthy();
+  expect(screen.getByLabelText("Доступный баланс").textContent).toContain("800");
+  expect(screen.getAllByTitle("Баланс: 800 ₮")).toHaveLength(2);
   expect(await screen.findByText("Операция нового аккаунта")).toBeTruthy();
   expect(await screen.findByText("Уведомление нового аккаунта", { exact: false })).toBeTruthy();
 });
