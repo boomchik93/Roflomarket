@@ -204,7 +204,7 @@ export function EventView({ state, search, retry, stale, detail }: { detail?: bo
   </>;
 }
 
-export function Events({ balance, userId, onTradeExecuted, onSessionChanged }: { balance?: string; userId?: string; onTradeExecuted?: () => void; onSessionChanged?: () => void }) {
+export function Events({ guest = false, balance, userId, onTradeExecuted, onSessionChanged }: { guest?: boolean; balance?: string; userId?: string; onTradeExecuted?: () => void; onSessionChanged?: () => void }) {
   const { id } = useParams();
   const { search, hash } = useLocation();
   const navigate = useNavigate();
@@ -304,7 +304,9 @@ export function Events({ balance, userId, onTradeExecuted, onSessionChanged }: {
         <ThemeRoflik className="feed-roflik" />
       </div>
       {params.get('filter') !== 'finished' && <p className="feed-tip">
-        <strong>Выберите «Да» или «Нет»</strong> и укажите сумму. Тугрики спишутся только после подтверждения.
+        {guest ? 'Войдите или зарегистрируйтесь, чтобы открыть событие и торговать.' : <>
+          <strong>Выберите «Да» или «Нет»</strong> и укажите сумму. Тугрики спишутся только после подтверждения.
+        </>}
       </p>}
       <form key={feed} role="search" onSubmit={event => {
         event.preventDefault();

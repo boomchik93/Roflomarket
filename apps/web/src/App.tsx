@@ -1,6 +1,6 @@
 import { Roflik, Skeleton } from './MarketFeedback';
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AuthPage, authDestination } from "./AuthPage";
 import { getSession, logout, type User } from "./api";
 import { beginAuthenticationChange, subscribeToAuthenticationChanges } from "./authEvents";
@@ -33,9 +33,14 @@ function Account({ user, showPrivateData, positionsVersion, activity, setActivit
   return (
     <main id="main-content" tabIndex={-1} className="page-shell account-page">
       <div className="account-overview">
-        <section className="account-profile" aria-label="Профиль">
+        <section className="account-profile account-profile-with-edit" aria-label="Профиль">
           <ProfileIdentity userId={user.id} login={user.login} onSessionChanged={onSessionChanged} />
-          <Link className="account-back" to="/account/edit">Редактировать</Link>
+          <Link className="profile-edit-link" to="/account/edit">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m15 5 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z" />
+            </svg>
+            Редактировать
+          </Link>
         </section>
         {showPrivateData && <section className="account-wallet snow-capped" aria-labelledby="account-balance-label">
           <div className="account-wallet-icon" aria-hidden="true">
@@ -72,6 +77,8 @@ function Account({ user, showPrivateData, positionsVersion, activity, setActivit
 export function App() {
   const atmosphere = useAtmosphere();
   const location = useLocation();
+  const navigate = useNavigate();
+  const feedPage = location.pathname === "/";
   const [menuOpen, setMenuOpen] = useState(false);
   const header = useRef<HTMLElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -79,6 +86,8 @@ export function App() {
   const [positionsVersion, setPositionsVersion] = useState(0);
   const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutRequested, setLogoutRequested] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const profileDraft = useRef<{ userId: string; profile: Profile } | null>(null);
   const sessionVersion = useRef(0);
@@ -109,8 +118,19 @@ export function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    if (session.status === "guest") setLogoutError("");
-  }, [session.status]);
+    if (session.status === "guest") {
+      setLogoutError("");
+      if (logoutRequested && !logoutBusy) {
+        profileDraft.current = null;
+        setLogoutRequested(false);
+        setSignedOut(true);
+        if (feedPage) navigate("/login", { replace: true });
+      }
+    } else if (session.status === "signed-in" && !logoutBusy) {
+      setLogoutRequested(false);
+      setSignedOut(false);
+    }
+  }, [session.status, logoutRequested, logoutBusy, feedPage, navigate]);
 
   const refreshSession = useCallback(async (background = false) => {
     const version = ++sessionVersion.current;
@@ -161,6 +181,7 @@ export function App() {
   }, [refreshSession]);
   async function signOut() {
     if (logoutBusy) return;
+    setLogoutRequested(true);
     setLogoutBusy(true);
     setLogoutError("");
     const finishAuthenticationChange = await beginAuthenticationChange();
@@ -180,7 +201,6 @@ export function App() {
     }
   }
   const eventPage = location.pathname.startsWith("/events/") && location.pathname !== "/events/new";
-  const feedPage = location.pathname === "/";
   const loginPage = location.pathname === "/login";
   const registerPage = location.pathname === "/register";
   const authPage = loginPage || registerPage;
@@ -196,7 +216,7 @@ export function App() {
       <header className="site-header home-header" ref={header} onBlur={event => {
         if (menuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
       }}>
-        {user ? <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>{brand}</Link> : <span className="brand">{brand}</span>}
+        <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>{brand}</Link>
         <button className="header-menu-toggle" type="button" ref={menuToggle} aria-expanded={menuOpen}
           aria-controls="header-navigation" onClick={() => setMenuOpen(open => !open)}>
           <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
@@ -208,12 +228,14 @@ export function App() {
         <nav className="header-nav" id="header-navigation" aria-label="Основная навигация" data-open={menuOpen}
           onClick={event => { if ((event.target as Element).closest("a")) setMenuOpen(false); }}>
           <div className="header-preferences">
-            {user && feedPage && <Guide />}
+            {feedPage && <Guide />}
             <AtmosphereToggle {...atmosphere} />
           </div>
           <div className="header-links">
-            {user ? <>
+            {(user || (session.status === "guest" && (signedOut || logoutRequested))) && (
               <Link to="/" aria-current={feedPage ? "page" : eventPage ? "location" : undefined}>События</Link>
+            )}
+            {user ? <>
               <Link className="join" to="/events/new" aria-current={location.pathname === "/events/new" ? "page" : undefined}>
                 <span aria-hidden="true">+</span> Создать событие
               </Link>
@@ -225,7 +247,7 @@ export function App() {
                 </svg>
                 <span>Аккаунт</span>
               </Link>
-            </> : session.status === "guest" && authPage && <>
+            </> : (feedPage || (session.status === "guest" && authPage)) && <>
               <Link to="/login" state={location.state} aria-current={loginPage ? "page" : undefined}>Войти</Link>
               <Link className="join" to="/register" state={location.state}
                 aria-current={registerPage ? "page" : undefined}>Создать аккаунт</Link>
@@ -243,7 +265,7 @@ export function App() {
           {logoutError}
         </p>
       )}
-      {session.status === "loading" ? (
+      {feedPage ? <Events guest={!user} /> : session.status === "loading" ? (
         <main id="main-content" tabIndex={-1} className="status-page">
           <Skeleton layout="session" label="Проверяем сессию…" />
         </main>
@@ -261,10 +283,9 @@ export function App() {
         </main>
       ) : !user ? (
         authPage ? <AuthPage key={location.pathname} mode={loginPage ? "login" : "register"} onAuthenticated={authenticated} />
-          : <Navigate to="/login" state={{ from: location.pathname + location.search + location.hash }} replace />
+          : <Navigate to="/login" state={logoutRequested ? undefined : { from: location.pathname + location.search + location.hash }} replace />
       ) : authPage ? <Navigate to={authDestination(location.state)} replace /> : (
         <Routes>
-          <Route path="/" element={<Events />} />
           <Route path="/events/new" element={
             logoutBusy
               ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
@@ -277,7 +298,7 @@ export function App() {
           />
           <Route path="/account/edit" element={logoutBusy
             ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
-            : <ProfileEdit key={user.id} userId={user.id} onSessionChanged={reconcileSession} draft={profileDraft} />} />
+            : <ProfileEdit key={user.id} userId={user.id} login={user.login} onSessionChanged={reconcileSession} draft={profileDraft} />} />
           <Route
             path="/account"
             element={
