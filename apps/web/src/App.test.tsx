@@ -68,7 +68,11 @@ test.each([
   const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
   expect((await nav.findByRole("link", { name: "События" })).getAttribute("href")).toBe("/");
   expect((await nav.findByRole("link", { name: "Создать событие" })).getAttribute("href")).toBe("/events/new");
-  expect(nav.getByRole("link", { name: "Аккаунт" }).getAttribute("href")).toBe("/account");
+  const account = nav.getByRole("link", { name: "Аккаунт" });
+  expect(account.getAttribute("href")).toBe("/account");
+  expect(account.previousElementSibling).toBe(nav.getByTitle(/Баланс: 1\s000 ₮/));
+  const mobileControls = screen.getByRole("button", { name: "Меню" }).parentElement!;
+  expect(within(mobileControls).getByTitle(/Баланс: 1\s000 ₮/)).toBeTruthy();
   expect(nav.getByRole("button", { name: "Выйти" })).toBeTruthy();
   expect(nav.getByRole("button", { name: "Зимний" })).toBeTruthy();
   expect(!!nav.queryByRole("button", { name: "Как это работает" })).toBe(path === "/");
@@ -442,6 +446,7 @@ test("a guest can browse the event list but opening an event requires login", as
   stubAuthFetch(fetchMock);
   open("/");
   const card = await screen.findByRole("link", { name: event.question });
+  expect(screen.queryAllByTitle(/^Баланс:/)).toHaveLength(0);
   await userEvent.setup().click(card);
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
   expect(fetchMock.mock.calls.map(([path]) => path)).not.toContain("/api/events/event-1");

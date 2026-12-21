@@ -22,6 +22,23 @@ type Session =
   | { status: "loading" | "unavailable" | "guest" }
   | { status: "signed-in"; user: User };
 
+const balanceFormat = new Intl.NumberFormat("ru-RU");
+
+function HeaderBalance({ balance, compact = false }: { balance: string; compact?: boolean }) {
+  const amount = /^[0-9]+$/.test(balance) ? balanceFormat.format(BigInt(balance)) : balance;
+
+  return <div className={compact ? "header-balance header-balance-mobile" : "header-balance header-balance-desktop"}
+    title={"Баланс: " + amount + " ₮"}>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M19 8V5a1 1 0 0 0-1.3-1L5 7m14 1H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm2 4h-5a2 2 0 0 0 0 4h5m-4.5-2h.01" />
+    </svg>
+    <span className="visually-hidden">Баланс в тугриках</span>
+    {!compact && <span aria-hidden="true">Баланс</span>}
+    <strong>{amount}</strong><span aria-hidden="true">₮</span>
+  </div>;
+}
+
 function Account({ user, showPrivateData, positionsVersion, activity, setActivity, onSessionChanged }: {
   user: User;
   showPrivateData: boolean;
@@ -217,14 +234,17 @@ export function App() {
         if (menuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
       }}>
         <Link className="brand" to="/" onClick={() => setMenuOpen(false)}>{brand}</Link>
-        <button className="header-menu-toggle" type="button" ref={menuToggle} aria-expanded={menuOpen}
-          aria-controls="header-navigation" onClick={() => setMenuOpen(open => !open)}>
-          <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
-            strokeLinecap="round" aria-hidden="true">
-            <path d={menuOpen ? "m5 5 10 10M15 5 5 15" : "M3 5h14M3 10h14M3 15h14"} />
-          </svg>
-          Меню
-        </button>
+        <div className="header-mobile-controls">
+          {user && <HeaderBalance balance={user.balance} compact />}
+          <button className="header-menu-toggle" type="button" ref={menuToggle} aria-expanded={menuOpen}
+            aria-label="Меню" aria-controls="header-navigation" onClick={() => setMenuOpen(open => !open)}>
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"
+              strokeLinecap="round" aria-hidden="true">
+              <path d={menuOpen ? "m5 5 10 10M15 5 5 15" : "M3 5h14M3 10h14M3 15h14"} />
+            </svg>
+            <span>Меню</span>
+          </button>
+        </div>
         <nav className="header-nav" id="header-navigation" aria-label="Основная навигация" data-open={menuOpen}
           onClick={event => { if ((event.target as Element).closest("a")) setMenuOpen(false); }}>
           <div className="header-preferences">
@@ -239,6 +259,7 @@ export function App() {
               <Link className="join" to="/events/new" aria-current={location.pathname === "/events/new" ? "page" : undefined}>
                 <span aria-hidden="true">+</span> Создать событие
               </Link>
+              <HeaderBalance balance={user.balance} />
               <Link className="header-account-link" to="/account" aria-current={location.pathname === "/account" ? "page" : undefined}>
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none"
                   stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
