@@ -1,3 +1,4 @@
+import { Roflik, Skeleton } from './MarketFeedback';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, request } from './api';
@@ -24,13 +25,18 @@ export function AccountEvents({ accountId, onSessionChanged }: { accountId: stri
     return () => controller.abort();
   }, [accountId, attempt, onSessionChanged]);
   return <section className="account-positions" aria-label="Созданные события">
-    {state.kind === 'loading' && <p role="status">Загружаем события…</p>}
-    {state.kind === 'error' && <div><p role="alert">Не удалось загрузить события.</p>
+    {state.kind === 'loading' && <Skeleton label="Загружаем события…" />}
+    {state.kind === 'error' && <div className="market-state"><Roflik mood="error"/><p role="alert">Не удалось загрузить события.</p>
       <button className="primary-button" onClick={() => { setState({ kind: 'loading' }); setAttempt(value => value + 1); }}>Повторить загрузку событий</button></div>}
-    {state.kind === 'loaded' && (state.items.length === 0 ? <p>Созданных событий пока нет.</p> :
+    {state.kind === 'loaded' && (state.items.length === 0 ? <div className="account-empty market-state">
+      <Roflik mood="empty"/>
+      <strong>Созданных событий пока нет.</strong>
+      <Link className="navigation-link" to="/events/new">Создать первое событие</Link>
+    </div> :
       <ul>{state.items.map(event => <li key={event.id}>
-        <strong className="account-position-question">{event.question}</strong><span />
-        <Link className="account-position-link" aria-label={`Подробнее: ${event.question}`} to={'/events/' + encodeURIComponent(event.id)}>Подробнее <span aria-hidden="true">→</span></Link>
+        <Link className="account-card-link" to={'/events/' + encodeURIComponent(event.id)}>
+          <strong className="account-position-question">{event.question}</strong>
+        </Link>
       </li>)}</ul>)}
   </section>;
 }

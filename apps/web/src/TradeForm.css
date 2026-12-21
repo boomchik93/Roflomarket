@@ -45,3 +45,4 @@
 .trade dd { text-align: right; margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .trade div:empty { display: none; }
 .trade p { margin: 12px 0 0; }
+.trade button[aria-disabled=true] { cursor: default; opacity: .56; }

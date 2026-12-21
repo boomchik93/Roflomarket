@@ -9,6 +9,9 @@ type Attempt = { action: Action; outcome?: Outcome; key: string; rejected?: bool
 type Draft = { selection: Outcome | ''; confirm: Action | null };
 const actionLabel: Record<Action, string> = { close: 'Закрыть торги', resolve: 'Подтвердить исход', cancel: 'Отменить событие' };
 const attemptUpdated = 'roflomarket:event-action-updated';
+const deadlineFormat = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+});
 
 function recover(storageKey: string): Attempt | null {
   try {
@@ -172,24 +175,44 @@ export function EventControls({ event, userId, onChanged, onExecuted, onSessionC
         <button type="button" disabled={busy} onClick={declineRepeat}>{pending.rejected ? 'Отказаться от действия' : 'Не повторять'}</button>
       </>}
     </> : <>
-      {waiting && event.resultDeadline && <p>Подтвердить исход можно до <time dateTime={event.resultDeadline}>{new Date(event.resultDeadline).toLocaleString(undefined, { timeZoneName: 'short' })}</time>.</p>}
+      {withinDeadline && event.resultDeadline && <div className="control-deadline">
+        <span className="control-deadline-icon" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 1.7"/>
+          </svg>
+        </span>
+        <div>
+          <span>Подтвердить исход до</span>
+          <time dateTime={event.resultDeadline}>{deadlineFormat.format(new Date(event.resultDeadline))}</time>
+        </div>
+      </div>}
       {waiting && !withinDeadline && <p>Срок подтверждения прошёл или недоступен. Сервер проверит состояние события.</p>}
       {!confirm && !finished && <div className="event-action-buttons">
         {open && <button type="button" onClick={() => editDraft({ confirm: 'close' })}>Закрыть торги</button>}
-        {withinDeadline && <fieldset><legend>Выберите исход</legend>
-          <label><input type="radio" name="event-result" checked={selection === 'YES'} onChange={() => editDraft({ selection: 'YES' })} /> Да</label>
-          <label><input type="radio" name="event-result" checked={selection === 'NO'} onChange={() => editDraft({ selection: 'NO' })} /> Нет</label>
-          <button type="button" disabled={!selection} onClick={() => editDraft({ confirm: 'resolve' })}>Выбрать исход</button>
-        </fieldset>}
-        {(open || waiting) && <button type="button" onClick={() => editDraft({ confirm: 'cancel' })}>Отменить событие</button>}
+        {withinDeadline && <>
+          <fieldset className="result-options"><legend>Какой исход подтвердился?</legend>
+            <label data-outcome="YES"><input type="radio" name="event-result" checked={selection === 'YES'} onChange={() => editDraft({ selection: 'YES' })} /> Да</label>
+            <label data-outcome="NO"><input type="radio" name="event-result" checked={selection === 'NO'} onChange={() => editDraft({ selection: 'NO' })} /> Нет</label>
+          </fieldset>
+          <button className="result-continue" type="button" disabled={!selection} onClick={() => editDraft({ confirm: 'resolve' })}>Перейти к подтверждению</button>
+        </>}
+        {(open || waiting) && <div className="cancel-action">
+          <button type="button" onClick={() => editDraft({ confirm: 'cancel' })}>Отменить событие</button>
+        </div>}
       </div>}
-      {confirm && <div className="event-confirm" role="group" aria-label="Подтверждение действия">
-        <p>{confirm === 'resolve' ? `Подтвердить исход «${selection === 'YES' ? 'Да' : 'Нет'}»? После подтверждения выполнятся выплаты.` :
-          confirm === 'cancel' ? 'Отменить событие? Участникам вернут средства по правилам отмены.' : 'Закрыть торги досрочно? Открыть их снова нельзя.'}</p>
-        <p><strong>{event.question}</strong></p>
-        {confirm === 'resolve' && !withinDeadline && <p>Срок подтверждения прошёл или недоступен. Обновите состояние события.</p>}
-        <button type="button" disabled={busy || (confirm === 'resolve' && !withinDeadline)} onClick={() => submit(confirm)}>{actionLabel[confirm]}</button>{' '}
-        <button type="button" disabled={busy} onClick={() => editDraft({ confirm: null })}>Вернуться</button>
+      {confirm && <div className="event-confirm" data-action={confirm} role="group" aria-labelledby="event-confirm-heading">
+        <div className="confirmation-summary">
+          <h3 id="event-confirm-heading">{confirm === 'resolve' ? `Подтвердить исход «${selection === 'YES' ? 'Да' : 'Нет'}»?` :
+            confirm === 'cancel' ? 'Отменить событие?' : 'Закрыть торги досрочно?'}</h3>
+          <p className="confirmation-event">{event.question}</p>
+          <p>{confirm === 'resolve' ? 'После подтверждения выполнятся выплаты.' :
+            confirm === 'cancel' ? 'Участникам вернут средства по правилам отмены.' : 'Открыть торги снова нельзя.'}</p>
+          {confirm === 'resolve' && !withinDeadline && <p>Срок подтверждения прошёл или недоступен. Обновите состояние события.</p>}
+        </div>
+        <div className="confirmation-buttons">
+          <button type="button" disabled={busy || (confirm === 'resolve' && !withinDeadline)} onClick={() => submit(confirm)}>{actionLabel[confirm]}</button>
+          <button className="confirm-back" type="button" disabled={busy} onClick={() => editDraft({ confirm: null })}>Вернуться</button>
+        </div>
       </div>}
     </>}
     {message && <p role="status">{message}</p>}

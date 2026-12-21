@@ -1,3 +1,4 @@
+import { Roflik, Skeleton } from './MarketFeedback';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError, getPositions, type Position } from './api';
@@ -28,8 +29,8 @@ export function AccountPositions({ accountId, onSessionChanged }: {
 
   return <section className="account-positions" aria-labelledby="positions-title">
     <h2 id="positions-title" className="visually-hidden">Мои позиции</h2>
-    {state.kind === 'loading' && <p role="status">Загружаем позиции…</p>}
-    {state.kind === 'error' && <div>
+    {state.kind === 'loading' && <Skeleton label="Загружаем позиции…" />}
+    {state.kind === 'error' && <div className="market-state"><Roflik mood="error"/>
       <p role="alert">Не удалось загрузить позиции.</p>
       <button type="button" className="primary-button" onClick={() => {
         setState({ kind: 'loading' });
@@ -37,11 +38,19 @@ export function AccountPositions({ accountId, onSessionChanged }: {
       }}>Повторить загрузку позиций</button>
     </div>}
     {state.kind === 'loaded' && (state.items.length === 0
-      ? <p>Открытых позиций пока нет.</p>
+      ? <div className="account-empty market-state">
+        <Roflik mood="empty"/>
+        <strong>Открытых позиций пока нет.</strong>
+        <Link className="navigation-link" to="/">Выбрать событие</Link>
+      </div>
       : <ul>{state.items.map(position => <li key={position.eventId + ':' + position.outcome}>
-          <strong className="account-position-question">{position.question}</strong>
-          <span className="account-position-details">{position.outcome === 'YES' ? 'Да' : 'Нет'} · {position.shares} долей</span>
-          <Link className="account-position-link" aria-label={`Подробнее: ${position.question}`} to={'/events/' + encodeURIComponent(position.eventId)}>Подробнее <span aria-hidden="true">→</span></Link>
+          <Link className="account-card-link account-holding-link" to={'/events/' + encodeURIComponent(position.eventId)}>
+            <strong className="account-position-question">{position.question}</strong>
+            <div className="history-outcome">
+              <span className="history-outcome-badge" data-outcome={position.outcome}>{position.outcome === 'YES' ? 'Да' : 'Нет'}</span>{' '}
+              <span>{position.shares} долей</span>
+            </div>
+          </Link>
         </li>)}</ul>)}
   </section>;
 }
