@@ -98,10 +98,25 @@ test('SSH wrapper pins the host key and removes temporary credentials', t => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, 'bin'), scratch = join(dir, 'scratch'), log = join(dir, 'ssh-log');
   mkdirSync(bin); mkdirSync(scratch);
-  writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nprintf "%s\\n" "$*" > "$ROFLO_MOCK_LOG"\ncat >/dev/null\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'ssh'), `#!/bin/sh
+printf '%s\n' "$*" >> "$ROFLO_MOCK_LOG"
+case "$*" in
+  *' -O exit '*) exit 0 ;;
+  *roflomarket-status)
+    n=0
+    [ ! -f "$ROFLO_MOCK_COUNT" ] || n=$(cat "$ROFLO_MOCK_COUNT")
+    n=$((n + 1))
+    printf '%s' "$n" > "$ROFLO_MOCK_COUNT"
+    [ "$n" -gt "\${ROFLO_MOCK_STATUS_FAILURES:-0}" ] || exit 255
+    echo roflomarket-deploy-key-ok
+    ;;
+  *) cat >/dev/null; exit "\${ROFLO_MOCK_DEPLOY_EXIT:-0}" ;;
+esac
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: scratch,
     ROFLO_DEPLOY_SHA: sha, ROFLO_SSH_KEY: 'test-private-key', ROFLO_SSH_KNOWN_HOSTS: 'test-known-host',
-    ROFLO_SSH_USER: 'deployer', ROFLO_MOCK_LOG: log };
+    ROFLO_SSH_USER: 'deployer', ROFLO_MOCK_LOG: log, ROFLO_MOCK_COUNT: join(dir, 'count') };
   const result = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], { env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const calls = readFileSync(log, 'utf8');
@@ -109,6 +124,31 @@ test('SSH wrapper pins the host key and removes temporary credentials', t => {
   assert.match(calls, /UserKnownHostsFile=/);
   assert.match(calls, /deployer@177\.202\.73\.214/);
   assert.doesNotMatch(calls + result.stdout + result.stderr, /test-private-key|test-known-host/);
+  assert.deepEqual(readdirSync(scratch), []);
+  rmSync(log); rmSync(env.ROFLO_MOCK_COUNT);
+  const retries = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
+    env: { ...env, ROFLO_MOCK_STATUS_FAILURES: '2' }, encoding: 'utf8',
+  });
+  assert.equal(retries.status, 0, retries.stderr);
+  const retryCalls = readFileSync(log, 'utf8');
+  assert.equal((retryCalls.match(/roflomarket-status/g) || []).length, 3);
+  assert.equal((retryCalls.match(/bash -s --/g) || []).length, 1);
+  assert.match(retryCalls, /ControlPersist=60/);
+  assert.match(retryCalls, /ControlMaster=no/);
+  rmSync(log); rmSync(env.ROFLO_MOCK_COUNT);
+  const neverConnects = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
+    env: { ...env, ROFLO_MOCK_STATUS_FAILURES: '4' }, encoding: 'utf8',
+  });
+  assert.notEqual(neverConnects.status, 0);
+  const failedCalls = readFileSync(log, 'utf8');
+  assert.equal((failedCalls.match(/roflomarket-status/g) || []).length, 4);
+  assert.doesNotMatch(failedCalls, /bash -s --/);
+  rmSync(log); rmSync(env.ROFLO_MOCK_COUNT);
+  const uncertain = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
+    env: { ...env, ROFLO_MOCK_DEPLOY_EXIT: '255' }, encoding: 'utf8',
+  });
+  assert.notEqual(uncertain.status, 0);
+  assert.equal((readFileSync(log, 'utf8').match(/bash -s --/g) || []).length, 1);
   assert.deepEqual(readdirSync(scratch), []);
   const invalid = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
     env: { ...env, ROFLO_DEPLOY_SHA: 'not-a-commit' }, encoding: 'utf8',

@@ -10,10 +10,34 @@ set -euo pipefail
 
 umask 077
 ssh_dir=$(mktemp -d)
-trap 'rm -rf "$ssh_dir"' EXIT
+cleanup() {
+  ssh -S "$ssh_dir/control" -O exit "$ROFLO_SSH_USER@177.202.73.214" >/dev/null 2>&1 || true
+  rm -rf "$ssh_dir"
+}
+trap cleanup EXIT
 printf '%s\n' "$ROFLO_SSH_KEY" > "$ssh_dir/key"
 printf '%s\n' "$ROFLO_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-ssh -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
-  -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-  -o ConnectTimeout=15 "$ROFLO_SSH_USER@177.202.73.214" \
+ssh_options=(-i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes
+  -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts"
+  -o ConnectTimeout=15 -o ServerAliveInterval=30 -o ServerAliveCountMax=3
+  -o ControlPath="$ssh_dir/control")
+host="$ROFLO_SSH_USER@177.202.73.214"
+
+# Only retry the read-only status check. Reuse its authenticated connection
+# for one deployment, which must not be repeated after an uncertain failure.
+ready=false
+for attempt in 1 2 3 4; do
+  if status=$(timeout -k 5 25 ssh "${ssh_options[@]}" -o ControlMaster=auto \
+      -o ControlPersist=60 "$host" roflomarket-status </dev/null) &&
+      [[ "$status" == roflomarket-deploy-key-ok ]]; then
+    ready=true
+    break
+  fi
+  ssh -S "$ssh_dir/control" -O exit "$host" >/dev/null 2>&1 || true
+  rm -f "$ssh_dir/control"
+  echo "SSH status check failed (attempt $attempt/4)." >&2
+  if (( attempt < 4 )); then sleep 3; fi
+done
+[[ "$ready" == true ]] || { echo 'Unable to establish deployment connection.' >&2; exit 1; }
+ssh "${ssh_options[@]}" -o ControlMaster=no "$host" \
   "bash -s -- '$ROFLO_DEPLOY_SHA'" < deploy/deploy-server.sh
