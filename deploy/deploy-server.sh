@@ -12,7 +12,21 @@ flock -w 600 9 || { echo 'Another deployment did not finish in time' >&2; exit 1
 test -f .env.production || { echo 'Missing .env.production' >&2; exit 1; }
 test -z "$(git status --porcelain --untracked-files=normal)" || { echo 'Deployment checkout is not clean' >&2; exit 1; }
 
-git fetch --no-tags origin main
+fetch_main() {
+  local attempt
+  for attempt in 1 2 3 4; do
+    if GIT_TERMINAL_PROMPT=0 GIT_HTTP_LOW_SPEED_LIMIT=1 GIT_HTTP_LOW_SPEED_TIME=20 \
+      timeout -k 5 45 git fetch --no-tags origin main; then
+      return 0
+    fi
+    echo "GitHub fetch failed (attempt $attempt/4)." >&2
+    if (( attempt < 4 )); then sleep $((attempt * 3)); fi
+  done
+  echo 'Unable to fetch current main from GitHub.' >&2
+  return 1
+}
+
+fetch_main
 if [[ "$(git rev-parse FETCH_HEAD)" != "$sha" ]]; then
   echo 'Skipping stale CI result: main has moved on.'
   exit 0

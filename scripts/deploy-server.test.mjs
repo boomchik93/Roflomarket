@@ -23,6 +23,12 @@ if [ "$name" = git ]; then
     rev-parse) echo "\${ROFLO_MOCK_REMOTE_SHA:-$ROFLO_MOCK_SHA}" ;;
     show) cat "$ROFLO_MOCK_SOURCE" ;;
     checkout) printf 'migration' > "$ROFLO_DEPLOY_ROOT/checkout-file" ;;
+    fetch)
+      n=0
+      [ ! -f "$ROFLO_MOCK_FETCH_COUNT" ] || n=$(cat "$ROFLO_MOCK_FETCH_COUNT")
+      n=$((n + 1))
+      printf '%s' "$n" > "$ROFLO_MOCK_FETCH_COUNT"
+      [ "$n" -gt "\${ROFLO_MOCK_FETCH_FAILURES:-0}" ] || exit 1 ;;
   esac
 fi
 if [ "$name" = docker ]; then
@@ -35,15 +41,17 @@ fi
 exit 0
 `;
   for (const name of ['git', 'docker', 'flock', 'curl']) writeFileSync(join(bin, name), mock, { mode: 0o755 });
+  writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const logPath = join(dir, 'calls');
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, ROFLO_DEPLOY_ROOT: root,
     ROFLO_BACKUP_DIR: backups, ROFLO_DEPLOY_LOCK: join(dir, 'lock'), ROFLO_MOCK_LOG: logPath, ROFLO_MOCK_SHA: sha,
-    ROFLO_MOCK_SOURCE: script };
+    ROFLO_MOCK_SOURCE: script, ROFLO_MOCK_FETCH_COUNT: join(dir, 'fetch-count') };
   return {
     backups,
     root,
     run: (extra = {}, commit = sha) => spawnSync('bash', [script, commit], { env: { ...env, ...extra }, encoding: 'utf8' }),
     runViaGuard: () => spawnSync('bash', ['-c', 'source "$1"; run_deploy_script "$2"', 'test', resolve('deploy/authorized-deploy-guard.sh'), sha], { env, encoding: 'utf8' }),
+    runGuardFetch: extra => spawnSync('bash', ['-c', 'source "$1"; fetch_main', 'test', resolve('deploy/authorized-deploy-guard.sh')], { env: { ...env, ...extra }, encoding: 'utf8' }),
     calls: () => { try { return readFileSync(logPath, 'utf8'); } catch { return ''; } },
   };
 }
@@ -59,6 +67,30 @@ test('guard runs the whole deployment when a subprocess consumes stdin', t => {
   assert.equal(statSync(join(f.root, 'checkout-file')).mode & 0o777, 0o644);
   const backup = readdirSync(f.backups).find(name => name.endsWith('.dump'));
   assert.equal(statSync(join(f.backups, backup)).mode & 0o777, 0o600);
+});
+
+test('GitHub fetch retries transient failures and stops safely if all attempts fail', t => {
+  const recovered = fixture(t);
+  const success = recovered.run({ ROFLO_MOCK_FETCH_FAILURES: '2' });
+  assert.equal(success.status, 0, success.stderr);
+  assert.equal((recovered.calls().match(/git fetch --no-tags origin main/g) || []).length, 3);
+  assert.match(recovered.calls(), /up -d --no-deps app/);
+
+  const failed = fixture(t);
+  assert.notEqual(failed.run({ ROFLO_MOCK_FETCH_FAILURES: '4' }).status, 0);
+  assert.equal((failed.calls().match(/git fetch --no-tags origin main/g) || []).length, 4);
+  assert.doesNotMatch(failed.calls(), /git checkout|docker /);
+
+  const stale = fixture(t);
+  assert.equal(stale.run({ ROFLO_MOCK_FETCH_FAILURES: '2', ROFLO_MOCK_REMOTE_SHA: 'b'.repeat(40) }).status, 0);
+  assert.doesNotMatch(stale.calls(), /git checkout|docker /);
+
+  const guard = fixture(t);
+  assert.equal(guard.runGuardFetch({ ROFLO_MOCK_FETCH_FAILURES: '2' }).status, 0);
+  assert.equal((guard.calls().match(/git fetch --no-tags origin main/g) || []).length, 3);
+  const guardFailed = fixture(t);
+  assert.notEqual(guardFailed.runGuardFetch({ ROFLO_MOCK_FETCH_FAILURES: '4' }).status, 0);
+  assert.equal((guardFailed.calls().match(/git fetch --no-tags origin main/g) || []).length, 4);
 });
 
 test('deploys only the application after a successful database backup and migration', t => {
