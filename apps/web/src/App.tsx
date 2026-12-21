@@ -8,6 +8,8 @@ import { OperationHistory } from "./OperationHistory";
 import { PendingResults } from "./PendingResults";
 import { AccountPositions } from "./AccountPositions";
 import { AccountEvents } from "./AccountEvents";
+import { ProfileEdit, type Profile } from "./ProfileEdit";
+import { ProfileIdentity } from "./ProfileIdentity";
 import "./styles.css";
 import "./account.css";
 import { Guide } from "./Landing";
@@ -32,11 +34,8 @@ function Account({ user, showPrivateData, positionsVersion, activity, setActivit
     <main id="main-content" tabIndex={-1} className="page-shell account-page">
       <div className="account-overview">
         <section className="account-profile" aria-label="Профиль">
-          <div className="account-avatar" aria-hidden="true">{user.login.slice(0, 1).toUpperCase()}</div>
-          <div className="account-identity">
-            <p>Личный кабинет</p>
-            <h1>{user.login}</h1>
-          </div>
+          <ProfileIdentity userId={user.id} login={user.login} onSessionChanged={onSessionChanged} />
+          <Link className="account-back" to="/account/edit">Редактировать</Link>
         </section>
         {showPrivateData && <section className="account-wallet snow-capped" aria-labelledby="account-balance-label">
           <div className="account-wallet-icon" aria-hidden="true">
@@ -81,6 +80,7 @@ export function App() {
   const [activity, setActivity] = useState<"positions" | "created">("positions");
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const profileDraft = useRef<{ userId: string; profile: Profile } | null>(null);
   const sessionVersion = useRef(0);
   const pendingAuth = useRef(false);
   const remoteChanged = useRef(false);
@@ -168,6 +168,7 @@ export function App() {
       await logout();
       sessionVersion.current++;
       setSession({ status: "guest" });
+      profileDraft.current = null;
     } catch {
       setLogoutError(
         "Не удалось подтвердить выход. Проверьте состояние сессии.",
@@ -274,6 +275,9 @@ export function App() {
             element={<Events balance={user.balance} userId={logoutBusy ? undefined : user.id}
               onTradeExecuted={refreshAfterTrade} onSessionChanged={reconcileSession} />}
           />
+          <Route path="/account/edit" element={logoutBusy
+            ? <main id="main-content" tabIndex={-1} className="status-page"><Skeleton label="Выходим из аккаунта…" layout="session" /></main>
+            : <ProfileEdit key={user.id} userId={user.id} onSessionChanged={reconcileSession} draft={profileDraft} />} />
           <Route
             path="/account"
             element={

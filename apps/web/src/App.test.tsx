@@ -41,7 +41,7 @@ function json(data: unknown, status = 200) {
 }
 function stubAuthFetch(fetchMock: (path: string, options?: RequestInit) => Promise<Response>) {
   vi.stubGlobal("fetch", (path: string, options?: RequestInit) =>
-    path === "/api/me/positions?include=question" ? Promise.resolve(json({ items: [] })) : fetchMock(path, options));
+    (path === "/api/me/positions?include=question" || path === "/api/me/profile") ? Promise.resolve(json({ items: [] })) : fetchMock(path, options));
 }
 function open(path: string) {
   render(
@@ -613,4 +613,25 @@ test("keeps created events selected when returning to the browser tab", async ()
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(await screen.findByText("Моё событие?")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Созданные" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("account links to profile editing and displays the saved name", async () => {
+  let profile = { displayName: "Полина", bio: "Описание", email: "" };
+  vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === "/api/auth/session") return json({ user });
+    if (path === "/api/me/profile") {
+      if (options?.method === "PUT") profile = JSON.parse(String(options.body));
+      return json({ userId: user.id, profile });
+    }
+    return json({ items: [] });
+  }));
+  const actor = userEvent.setup();
+  open("/account");
+  await screen.findByRole("heading", { name: "Полина" });
+  await actor.click(screen.getByRole("link", { name: "Редактировать" }));
+  const name = await screen.findByLabelText("Имя");
+  await actor.clear(name);
+  await actor.type(name, "Новое имя");
+  await actor.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByRole("heading", { name: "Новое имя" })).toBeTruthy();
 });

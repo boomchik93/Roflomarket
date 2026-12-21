@@ -63,6 +63,7 @@ test('deploys only the application after a successful database backup and migrat
   assert.ok(calls.indexOf('pg_dump') < calls.indexOf('build app migrate'));
   assert.ok(calls.indexOf('run --rm --no-deps migrate') < calls.indexOf('up -d --no-deps app'));
   assert.match(calls, /-p roflomarket/);
+  assert.equal((calls.match(/--retry-all-errors/g) || []).length, 2);
   assert.doesNotMatch(calls, /\b(?:down|restart)\b/);
   assert.equal(readdirSync(f.backups).filter(name => name.endsWith('.dump')).length, 1);
 });

@@ -535,3 +535,20 @@ button:disabled {
   .auth-layout .auth-intro { padding-block: 20px; }
   .auth-roflik { float: right; width: clamp(64px, 18vw, 105px); margin: 0 0 6px 6px; }
 }
+
+.profile-edit-page { width: min(1160px, calc(100% - 48px)); margin-top: 30px; }
+.profile-edit-page h1 { margin: 0 0 8px; font-size: clamp(28px, 4vw, 36px); }
+.profile-edit-page > p { color: var(--color-brand-muted); }
+.profile-edit-form { display: grid; gap: 20px; max-width: 760px; margin-top: 36px; padding: 30px; border-radius: 16px; background: var(--color-surface); }
+.profile-edit-form label { display: grid; gap: 10px; font-size: 15px; font-weight: 600; }
+.profile-edit-form input, .profile-edit-form textarea { width: 100%; min-height: 52px; border: 1px solid var(--color-border); border-radius: 16px; padding: 14px 20px; color: var(--color-brand); background: white; font: inherit; }
+.profile-edit-form textarea { resize: vertical; }
+.profile-edit-actions { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 10px; }
+.profile-edit-actions button, .profile-edit-actions a { min-height: 42px; padding: 10px 28px; border-radius: 12px; text-align: center; font-weight: 600; }
+.profile-edit-actions button { min-width: 230px; }
+.profile-edit-actions a { min-width: 160px; background: white; color: var(--color-brand); text-decoration: none; }
+@media (max-width: 600px) {
+  .profile-edit-page { width: calc(100% - 32px); }
+  .profile-edit-form { padding: 20px; }
+  .profile-edit-actions > * { flex: 1 1 100%; }
+}
