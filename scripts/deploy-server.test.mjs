@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,6 +22,7 @@ if [ "$name" = git ]; then
     status) [ "\${ROFLO_MOCK_DIRTY:-}" = 1 ] && echo ' M changed' ;;
     rev-parse) echo "\${ROFLO_MOCK_REMOTE_SHA:-$ROFLO_MOCK_SHA}" ;;
     show) cat "$ROFLO_MOCK_SOURCE" ;;
+    checkout) printf 'migration' > "$ROFLO_DEPLOY_ROOT/checkout-file" ;;
   esac
 fi
 if [ "$name" = docker ]; then
@@ -40,6 +41,7 @@ exit 0
     ROFLO_MOCK_SOURCE: script };
   return {
     backups,
+    root,
     run: (extra = {}, commit = sha) => spawnSync('bash', [script, commit], { env: { ...env, ...extra }, encoding: 'utf8' }),
     runViaGuard: () => spawnSync('bash', ['-c', 'source "$1"; run_deploy_script "$2"', 'test', resolve('deploy/authorized-deploy-guard.sh'), sha], { env, encoding: 'utf8' }),
     calls: () => { try { return readFileSync(logPath, 'utf8'); } catch { return ''; } },
@@ -54,6 +56,9 @@ test('guard runs the whole deployment when a subprocess consumes stdin', t => {
   assert.match(f.calls(), /run --rm --no-deps migrate/);
   assert.match(f.calls(), /up -d --no-deps app/);
   assert.equal(readdirSync(f.backups).filter(name => name.endsWith('.dump')).length, 1);
+  assert.equal(statSync(join(f.root, 'checkout-file')).mode & 0o777, 0o644);
+  const backup = readdirSync(f.backups).find(name => name.endsWith('.dump'));
+  assert.equal(statSync(join(f.backups, backup)).mode & 0o777, 0o600);
 });
 
 test('deploys only the application after a successful database backup and migration', t => {

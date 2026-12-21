@@ -17,7 +17,9 @@ if [[ "$(git rev-parse FETCH_HEAD)" != "$sha" ]]; then
   echo 'Skipping stale CI result: main has moved on.'
   exit 0
 fi
-git checkout --detach "$sha"
+# Checkout is run by a guard with umask 077; source files must be readable by
+# the unprivileged user in the application and migration containers.
+(umask 022; git checkout --detach "$sha")
 compose=(docker compose --env-file .env.production -p roflomarket -f compose.prod.yml -f deploy/compose.shared.yml)
 "${compose[@]}" config --quiet
 "${compose[@]}" exec -T db pg_isready -U roflo -d roflo
