@@ -1,7 +1,68 @@
 .event-controls { max-width: 800px; margin: 20px 0; padding: 22px; border: 1px solid var(--line); border-radius: 20px; }
-.event-controls h2 { margin: 0 0 14px; font-size: 20px; }
+.event-controls h2 { margin: 0 0 16px; font-size: clamp(18px, 1.9vw, 22px); line-height: 1.2; }
 .event-controls p { line-height: 1.5; overflow-wrap: anywhere; }
-.event-action-buttons { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
-.event-action-buttons fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.event-action-buttons { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .events .event-controls input { flex: initial; min-height: auto; }
-.event-confirm { padding: 12px 0; }
+.control-deadline {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--winter-border-soft, #ecdde3);
+  border-radius: 11px;
+  background: var(--winter-tint, #f7eff2);
+  color: var(--winter-accent, #692f43);
+}
+.control-deadline-icon { display: grid; place-items: center; flex: 0 0 33px; height: 33px; border-radius: 9px; background: white; }
+.control-deadline > div { display: grid; gap: 3px; }
+.control-deadline > div > span { font-size: 12px; }
+.control-deadline time { color: var(--color-brand); font-size: 14px; font-weight: 650; }
+.events .event-controls .result-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.result-options legend { padding: 0 0 9px; font-size: 14px; font-weight: 650; }
+.result-options label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 47px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--winter-border-soft, #e6d6de);
+  background: white;
+  cursor: pointer;
+  color: var(--result-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.result-options [data-outcome=YES] { --result-ink: #29543f; --result-bg: #e8f4ec; --result-border: #527d66; }
+.result-options [data-outcome=NO] { --result-ink: #81354c; --result-bg: #fae9ef; --result-border: #a45b72; }
+.result-options label:hover { border-color: var(--result-border); }
+.result-options label:has(input:checked) { background: var(--result-bg); border-color: var(--result-border); }
+.result-options label:has(input:focus-visible) {
+  outline: 3px solid var(--winter-focus, #ad6d7b);
+  outline-offset: 3px;
+}
+.events .result-options input { margin: 0; padding: 0; width: 15px; height: 15px; accent-color: var(--result-ink); }
+.events .result-options input:focus-visible { outline: none; }
+.events .result-continue { width: 100%; font-weight: 650; }
+.events .result-continue:disabled { background: var(--color-surface); border-color: var(--winter-border-soft, #ebdce3); color: var(--winter-muted, #785e6a); cursor: default; opacity: 1; }
+.event-controls .cancel-action { padding-top: 10px; border-top: 1px solid var(--winter-border-soft, #efeaed); }
+.events .cancel-action button { color: var(--winter-error, #752c47); background: transparent; border-color: transparent; }
+.events .cancel-action button:hover { background: var(--winter-warning-bg, #f8eef3); }
+.confirmation-summary { padding: 13px 14px; border: 1px solid var(--winter-border-soft, #ecdde3); border-radius: 12px; background: var(--color-surface); }
+.confirmation-summary h3 { margin: 0 0 6px; color: var(--color-brand); font-size: 16px; }
+.confirmation-summary p { margin: 5px 0 0; color: var(--winter-muted, #735e67); font-size: 14px; }
+.confirmation-summary .confirmation-event { color: var(--color-brand); font-weight: 650; }
+.confirmation-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.events .confirm-back { color: var(--color-brand); background: white; border-color: var(--line); }
+.events .confirm-back:hover { background: var(--color-surface); }
+.events .event-confirm[data-action=cancel] .confirmation-buttons button:first-child { background: var(--winter-error, #922c46); border-color: var(--winter-error, #922c46); }
+.events .event-confirm[data-action=cancel] .confirmation-buttons button:first-child:enabled:hover { filter: brightness(.9); }

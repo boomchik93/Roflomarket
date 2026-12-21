@@ -16,7 +16,8 @@ const event = { id, question: 'Будет ли снег?', resolutionCriteria: '
 
 function open(path: string, respond: (url: string) => Response) {
   const request = vi.fn(async (url: string) =>
-    url === '/api/auth/session' ? Response.json({ user: null }) : respond(url));
+    url === '/api/auth/session' ? Response.json({ user: { id: 'user-a', login: 'example01', balance: '1000' } }) :
+      url.startsWith('/api/me/positions') ? Response.json({ items: [] }) : respond(url));
   vi.stubGlobal('fetch', request);
   render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
   return request;
@@ -39,7 +40,7 @@ test('session recheck preserves outcome and confirmation without executing it', 
   await actor.click(await screen.findByLabelText('Нет'));
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect((await screen.findByLabelText('Нет') as HTMLInputElement).checked).toBe(true);
-  await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+  await actor.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
   expect(screen.getByText(/Подтвердить исход «Нет»/)).toBeTruthy();
   await act(async () => { window.dispatchEvent(new Event('focus')); });
   expect(await screen.findByText(/Подтвердить исход «Нет»/)).toBeTruthy();
@@ -90,14 +91,14 @@ test.each(['resolve', 'cancel'] as const)('after %s the account shows refreshed 
   render(<MemoryRouter initialEntries={['/events/' + id]}><App /></MemoryRouter>);
   if (action === 'resolve') {
     await actor.click(await screen.findByLabelText('Да'));
-    await actor.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+    await actor.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
     await actor.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
   } else {
     await actor.click(await screen.findByRole('button', { name: 'Отменить событие' }));
     await actor.click(screen.getByRole('button', { name: 'Отменить событие' }));
   }
   await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => url === '/api/auth/session').length).toBeGreaterThanOrEqual(2));
-  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect(await screen.findByText('1225')).toBeTruthy();
 });
 
@@ -138,26 +139,28 @@ test('opening one filter closes the other', async () => {
   expect(sort.parentElement?.hasAttribute('open')).toBe(true);
 });
 
-test('public feed opens the selected outcome and restores filters without another session request', async () => {
+test('the feed opens the selected outcome and restores filters without another session request', async () => {
   const actor = userEvent.setup();
   const search = '?q=snow&filter=open&sort=late&page=2';
   const request = open('/' + search, url => url === '/api/events/' + id
     ? Response.json(event) : Response.json({ items: [event], hasMore: false }));
-  await screen.findByText(event.question);
+  await screen.findByRole('link', { name: event.question });
   expect(screen.getByRole('main').id).toBe('main-content');
   expect(screen.getByRole('link', { name: 'Перейти к содержимому' }).getAttribute('href')).toBe('#main-content');
   await actor.click(await screen.findByRole('link', { name: /Нет ×2,00/ }));
   expect(await screen.findByText(event.resolutionCriteria)).toBeTruthy();
   expect(screen.getByRole('main').id).toBe('main-content');
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true })).toBeTruthy();
   expect(screen.queryByText('История операций')).toBeNull();
   const back = screen.getByText('← К списку событий');
   expect(back.getAttribute('href')).toBe('/' + search + '#' + id);
   await actor.click(back);
   expect(await screen.findByDisplayValue('snow')).toBeTruthy();
-  await screen.findByText(event.question);
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
-    '/api/auth/session', '/api/events' + search, '/api/events/' + id, '/api/events' + search,
+  await screen.findByRole('link', { name: event.question });
+  const paths = request.mock.calls.map(([url]) => url);
+  expect(paths.filter(url => url === '/api/auth/session')).toHaveLength(1);
+  expect(paths.filter(url => url.startsWith('/api/events'))).toEqual([
+    '/api/events' + search, '/api/events/' + id, '/api/events' + search,
   ]);
 });
 
@@ -213,8 +216,8 @@ test('changing outcome during a quote clears the stale terms before confirmation
   render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
   await actor.type(await screen.findByLabelText('Сумма в тугриках'), '125');
   await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
-  await actor.click(screen.getByRole('link', { name: /Нет ×2,00/ }));
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
+  await actor.click(screen.getByRole('button', { name: 'Нет' }));
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true }).textContent).toContain('×2,00');
   await act(async () => { finishQuote(Response.json({ eventId: id, side: 'BUY', outcome: 'YES', amount: '125', shares: '225',
     unitPrice: quote.unitPrice, multiplier: { numerator: '225', denominator: '125' }, payout: '225', profit: '100', zeroProfit: false })); });
   const form = screen.getByRole('form', { name: 'Торговля долями' });
@@ -224,7 +227,7 @@ test('changing outcome during a quote clears the stale terms before confirmation
   expect(fetcher.mock.calls.filter(([url]) => url.endsWith('/buy'))).toHaveLength(0);
 });
 
-test('selecting an outcome in the form keeps the card selection in sync', async () => {
+test('the single outcome selector shows live prices and updates the selection', async () => {
   const account = { id: 'user-a', login: 'polina_2026', balance: '1000' };
   vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     url === '/api/auth/session' ? Response.json({ user: account }) : Response.json(event)));
@@ -232,8 +235,8 @@ test('selecting an outcome in the form keeps the card selection in sync', async 
   render(<MemoryRouter initialEntries={['/events/' + id + '?outcome=YES']}><App /></MemoryRouter>);
   const form = await screen.findByRole('form', { name: 'Торговля долями' });
   await actor.click(within(form).getByRole('button', { name: 'Нет' }));
-  expect(screen.getByRole('link', { current: true }).textContent).toContain('Нет');
-  await actor.click(screen.getByRole('link', { name: /Да ×2,00/ }));
+  expect(screen.getByRole('button', { name: 'Нет', pressed: true }).textContent).toContain('×2,00');
+  await actor.click(screen.getByRole('button', { name: 'Да' }));
   expect(within(form).getByRole('button', { name: 'Да' }).getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -259,7 +262,16 @@ test('account shows updated balance and positions after buying shares', async ()
   await actor.click(screen.getByRole('button', { name: 'Рассчитать' }));
   await actor.click(await screen.findByRole('button', { name: 'Подтвердить покупку' }));
   await screen.findByText('Покупка выполнена');
-  await actor.click(screen.getByRole('link', { name: 'author001' }));
+  await actor.click(screen.getByRole('link', { name: 'Аккаунт' }));
   expect((await screen.findByLabelText('Доступный баланс')).textContent).toContain('875');
-  expect(await screen.findByText('Да · 225 долей')).toBeTruthy();
+  expect(await screen.findByRole('link', { name: /Да 225 долей/ })).toBeTruthy();
+});
+
+test('home shows events without illustrations or spotlight, with the mascot above the feed', async () => {
+  open('/', () => Response.json({ items: [event], hasMore: false }));
+  const card = await screen.findByRole('article');
+  expect(within(card).getByRole('link', { name: event.question }).getAttribute('href')).toBe('/events/' + id);
+  expect(card.querySelector('img, .mini-art')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'События в фокусе' })).toBeNull();
+  expect(screen.getByRole('main').querySelector('.feed-heading .feed-roflik')).toBeTruthy();
 });

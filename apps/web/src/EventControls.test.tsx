@@ -16,9 +16,9 @@ test('outcome requires selection and explicit confirmation', async () => {
   vi.stubGlobal('fetch', fetcher); const onChanged = vi.fn();
   render(<EventControls event={event} userId="owner" onChanged={onChanged} />);
   const user = userEvent.setup();
-  expect((screen.getByRole('button', { name: 'Выбрать исход' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Перейти к подтверждению' }) as HTMLButtonElement).disabled).toBe(true);
   await user.click(screen.getByLabelText('Нет'));
-  await user.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+  await user.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
   expect(fetcher).not.toHaveBeenCalled();
   expect(screen.getByText(/Подтвердить исход «Нет»/)).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
@@ -43,7 +43,7 @@ test('a lost response is retried with same action, outcome and key after reload'
   const fetcher = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(success('RESOLVED', 'YES'));
   vi.stubGlobal('fetch', fetcher); const user = userEvent.setup();
   const open = () => render(<EventControls event={event} userId="owner" onChanged={() => {}} />);
-  open(); await user.click(screen.getByLabelText('Да')); await user.click(screen.getByRole('button', { name: 'Выбрать исход' }));
+  open(); await user.click(screen.getByLabelText('Да')); await user.click(screen.getByRole('button', { name: 'Перейти к подтверждению' }));
   await user.click(screen.getByRole('button', { name: 'Подтвердить исход' }));
   await screen.findByText(/Результат действия неизвестен/); cleanup(); open();
   await user.click(screen.getByRole('button', { name: 'Повторить запрос' }));
@@ -54,7 +54,7 @@ test('a lost response is retried with same action, outcome and key after reload'
 
 test('result is unavailable after the deadline and a finalized event has no controls', () => {
   const { rerender } = render(<EventControls event={{ ...event, resultDeadline: '2000-01-01T00:00:00Z' }} userId="owner" onChanged={() => {}} />);
-  expect(screen.queryByRole('button', { name: 'Выбрать исход' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Перейти к подтверждению' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Отменить событие' })).toBeTruthy();
   rerender(<EventControls event={{ ...event, status: 'RESOLVED', outcome: 'YES' }} userId="owner" onChanged={() => {}} />);
   expect(screen.queryByText('Управление событием')).toBeNull();

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,11 +13,12 @@ vi.mock("./quoteStream", () => ({ watchQuotes: () => () => {} }));
 test('history explains payouts and refunds without a trade', () => {
   const item = { id: '1', eventId: '2', question: 'Будет ли снег?', amount: '225',
     createdAt: '2030-01-01T10:00:00Z', shares: null };
-  const payout = renderToStaticMarkup(<HistoryItem operation={{ ...item, kind: 'PAYOUT', outcome: 'NO' }} />);
+  const payout = renderToStaticMarkup(<MemoryRouter><HistoryItem operation={{ ...item, kind: 'PAYOUT', outcome: 'NO' }} /></MemoryRouter>);
   expect(payout).toContain('Выплата за выигрыш');
   expect(payout).toContain('Победивший исход — НЕТ');
   expect(payout).toContain(item.question);
-  const refund = renderToStaticMarkup(<HistoryItem operation={{ ...item, kind: 'REFUND', outcome: null }} />);
+  expect(payout).toContain('href="/events/2"');
+  const refund = renderToStaticMarkup(<MemoryRouter><HistoryItem operation={{ ...item, kind: 'REFUND', outcome: null }} /></MemoryRouter>);
   expect(refund).toContain('Возврат при отмене события');
   expect(refund).toContain(item.question);
   expect(refund).not.toContain('Победивший исход');
@@ -52,6 +53,153 @@ function open(path: string) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test.each([
+  ["/", "События", "page"],
+  ["/events/event-1", "События", "location"],
+  ["/events/new", "Создать событие", "page"],
+  ["/account", "Аккаунт", "page"],
+  ["/missing", null, null],
+])("shared navigation is available on %s", async (path, activeName, current) => {
+  stubAuthFetch(async url => url === "/api/auth/session" ? json({ user }) :
+    url === "/api/events/event-1" ? json({}, 404) : json({ items: [], hasMore: false }));
+  open(path);
+  const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+  expect((await nav.findByRole("link", { name: "События" })).getAttribute("href")).toBe("/");
+  expect((await nav.findByRole("link", { name: "Создать событие" })).getAttribute("href")).toBe("/events/new");
+  expect(nav.getByRole("link", { name: "Аккаунт" }).getAttribute("href")).toBe("/account");
+  expect(nav.getByRole("button", { name: "Выйти" })).toBeTruthy();
+  expect(nav.getByRole("button", { name: "Зимний" })).toBeTruthy();
+  expect(!!nav.queryByRole("button", { name: "Как это работает" })).toBe(path === "/");
+  const active = nav.queryByRole("link", { current: current === "location" ? "location" : "page" });
+  expect(active).toBe(activeName ? nav.getByRole("link", { name: activeName }) : null);
+});
+
+test("header menu closes with Escape and when following a navigation link", async () => {
+  stubAuthFetch(async url => url === "/api/auth/session" ? json({ user }) : json({ items: [], hasMore: false }));
+  open("/");
+  const actor = userEvent.setup();
+  const menu = screen.getByRole("button", { name: "Меню" });
+  const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+  const help = await nav.findByRole("button", { name: "Как это работает" });
+  const theme = nav.getByRole("button", { name: "Обычный" });
+  expect(help.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await actor.click(menu);
+  expect(menu.getAttribute("aria-expanded")).toBe("true");
+  await actor.tab();
+  expect(document.activeElement).toBe(help);
+  await actor.keyboard("{Escape}");
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+  expect(document.activeElement).toBe(menu);
+
+  await actor.click(menu);
+  await actor.click(await nav.findByRole("link", { name: "Аккаунт" }));
+  await screen.findByRole("heading", { name: user.login });
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("the header menu closes when keyboard focus moves to the feed", async () => {
+  stubAuthFetch(async url => url === "/api/auth/session" ? json({ user }) : json({ items: [], hasMore: false }));
+  open("/");
+  const actor = userEvent.setup();
+  const menu = screen.getByRole("button", { name: "Меню" });
+  const logout = await screen.findByRole("button", { name: "Выйти" });
+  await actor.click(menu);
+  logout.focus();
+  await actor.tab();
+  expect(document.activeElement?.closest("main")).toBeTruthy();
+  expect(menu.getAttribute("aria-expanded")).toBe("false");
+});
+
+test.each([['/login', 'Войти'], ['/register', 'Создать аккаунт']])("auth navigation on %s omits the events link", async (path, current) => {
+  stubAuthFetch(async () => json({ user: null }));
+  open(path);
+  const nav = within(screen.getByRole("navigation", { name: "Основная навигация" }));
+  expect((await nav.findByRole("link", { name: current })).getAttribute("aria-current")).toBe("page");
+  expect(nav.queryByRole("link", { name: "События" })).toBeNull();
+});
+
+test("the winter background survives navigation and reload and can be turned off", async () => {
+  const actor = userEvent.setup();
+  const storageKey = "roflomarket:atmosphere";
+  localStorage.removeItem(storageKey);
+  try {
+    stubAuthFetch(async path => json(path === "/api/auth/login" ? { user } :
+      path === "/api/events" ? { items: [], hasMore: false } : { user: null }));
+    open("/");
+    const winter = screen.getByRole("button", { name: "Зимний" });
+    expect(winter.getAttribute("aria-pressed")).toBe("false");
+    await actor.click(winter);
+    expect(document.querySelector(".winter-snow")).toBeTruthy();
+
+    await actor.type(await screen.findByLabelText("Логин"), "polina_2026");
+    await actor.type(screen.getByLabelText("Пароль"), "test_pass_2026");
+    await actor.click(screen.getByRole("button", { name: "Войти" }));
+    await screen.findByRole("heading", { name: "Лента событий" });
+    expect(document.querySelector(".site-atmosphere")?.getAttribute("data-atmosphere")).toBe("winter");
+    await screen.findByText(/Событий не найдено/);
+    expect(document.querySelector(".cat-empty")?.getAttribute("src")).toContain("#winter-empty");
+    expect(document.querySelectorAll(".winter-snow")).toHaveLength(2);
+    const mascot = () => document.querySelector(".feed-roflik img");
+    expect(mascot()?.getAttribute("src")).toMatch(/#winter$/);
+
+    await actor.click(screen.getByRole("button", { name: "Обычный" }));
+    expect(mascot()?.getAttribute("src")).toMatch(/#feed-undress$/);
+    await actor.click(screen.getByRole("button", { name: "Зимний" }));
+    expect(mascot()?.getAttribute("src")).toMatch(/#feed-dress$/);
+    const dressedMascot = mascot();
+    await actor.click(screen.getByRole("button", { name: "Зимний" }));
+    expect(mascot()).toBe(dressedMascot);
+
+    cleanup();
+    open("/login");
+    expect(screen.getByRole("button", { name: "Зимний" }).getAttribute("aria-pressed")).toBe("true");
+    await actor.click(screen.getByRole("button", { name: "Обычный" }));
+    expect(document.querySelector(".winter-snow")).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBe("regular");
+  } finally {
+    localStorage.removeItem(storageKey);
+  }
+});
+
+test("theme transitions keep the latest choice and respect reduced motion", async () => {
+  const actor = userEvent.setup();
+  const storageKey = "roflomarket:atmosphere";
+  const start = vi.fn<(update: () => void) => void>();
+  const ownTransition = Object.getOwnPropertyDescriptor(document, "startViewTransition");
+  const matchMedia = vi.fn().mockReturnValue({ matches: true });
+  localStorage.removeItem(storageKey);
+  vi.stubGlobal("matchMedia", matchMedia);
+  Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+  try {
+    stubAuthFetch(async () => json({ user: null }));
+    open("/login");
+    const regular = screen.getByRole("button", { name: "Обычный" });
+    const winter = screen.getByRole("button", { name: "Зимний" });
+
+    await actor.click(winter);
+    await actor.click(regular);
+    expect(start).toHaveBeenCalledTimes(2);
+    await act(async () => { start.mock.calls[0][0](); start.mock.calls[1][0](); });
+    expect(regular.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector(".winter-snow")).toBeNull();
+
+    await actor.click(winter);
+    expect(winter.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => start.mock.calls[2][0]());
+    expect(winter.getAttribute("aria-pressed")).toBe("true");
+
+    matchMedia.mockReturnValue({ matches: false });
+    await actor.click(regular);
+    expect(start).toHaveBeenCalledTimes(3);
+    expect(regular.getAttribute("aria-pressed")).toBe("true");
+    expect(localStorage.getItem(storageKey)).toBe("regular");
+  } finally {
+    if (ownTransition) Object.defineProperty(document, "startViewTransition", ownTransition);
+    else Reflect.deleteProperty(document, "startViewTransition");
+    localStorage.removeItem(storageKey);
+  }
 });
 
 test("keyboard users can find the link to the current main content", async () => {
@@ -266,6 +414,46 @@ test("logout clears the authenticated view only after the server confirms it", a
   expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/logout");
 });
 
+test("the feed waits for a verified session and stays closed when the check fails", async () => {
+  let finishSession!: (response: Response) => void;
+  const delayedSession = new Promise<Response>(resolve => { finishSession = resolve; });
+  const fetchMock = vi.fn(async path => path === "/api/auth/session"
+    ? delayedSession
+    : json({ items: [], hasMore: false }));
+  stubAuthFetch(fetchMock);
+  open("/");
+  expect(screen.queryByRole("heading", { name: "Лента событий" })).toBeNull();
+  await act(async () => finishSession(json({}, 503)));
+  expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "События" })).toBeNull();
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(["/api/auth/session"]);
+});
+
+test.each(["/", "/events/event-1?outcome=NO", "/events/new", "/account", "/missing"])("guests opening %s only get the login screen", async path => {
+  const fetchMock = vi.fn(async () => json({ user: null }));
+  stubAuthFetch(fetchMock);
+  open(path);
+  expect(await screen.findByLabelText("Логин")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "События" })).toBeNull();
+  expect(fetchMock.mock.calls).toEqual([["/api/auth/session", expect.anything()]]);
+});
+
+test.each(["/", "/events/event-1", "/events/new"])("logout from %s opens login after confirmation", async (path) => {
+  let endLogout!: (response: Response) => void;
+  const logoutResult = new Promise<Response>(resolve => { endLogout = resolve; });
+  stubAuthFetch(vi.fn(async (url: string) => {
+    if (url === "/api/auth/session") return json({ user });
+    if (url === "/api/auth/logout") return logoutResult;
+    if (url === "/api/events/event-1") return json({}, 404);
+    return json({ items: [], hasMore: false });
+  }));
+  open(path);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Выйти" }));
+  expect(screen.queryByLabelText("Логин")).toBeNull();
+  await act(async () => endLogout(new Response(null, { status: 204 })));
+  expect(await screen.findByLabelText("Логин")).toBeTruthy();
+});
+
 test("logout failure checks the session before preserving the account", async () => {
   const fetchMock = vi
     .fn()
@@ -282,17 +470,22 @@ test("logout failure checks the session before preserving the account", async ()
   expect(screen.getByRole("button", { name: "Выйти" })).toBeTruthy();
 });
 
-test("a lost logout response shows the guest when the server ended the session", async () => {
-  stubAuthFetch(vi.fn()
-    .mockResolvedValueOnce(json({ user }))
-    .mockRejectedValueOnce(new TypeError("lost response"))
-    .mockResolvedValueOnce(json({ user: null })));
+test.each(["/account", "/"])("a lost logout response on %s still opens login when the server ended the session", async (path) => {
+  let current: typeof user | null = user;
+  stubAuthFetch(vi.fn(async (url: string) => {
+    if (url === "/api/auth/session") return json({ user: current });
+    if (url === "/api/auth/logout") {
+      current = null;
+      throw new TypeError("lost response");
+    }
+    return json({ items: [], hasMore: false });
+  }));
   const actor = userEvent.setup();
-  open("/account");
-  await screen.findByRole("heading", { name: "polina_2026" });
-  await actor.click(screen.getByRole("button", { name: "Выйти" }));
+  open(path);
+  await actor.click(await screen.findByRole("button", { name: "Выйти" }));
   expect(await screen.findByLabelText("Логин")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "polina_2026" })).toBeNull();
+  expect(screen.queryByText(/Не удалось подтвердить выход/)).toBeNull();
 });
 
 test("a failed session check after logout does not show stale account data", async () => {
@@ -367,9 +560,9 @@ test("the account reloads its balance and positions and links to the event", asy
   shares = "225";
   open("/account");
   expect(await screen.findByText("Будет ли снег?")).toBeTruthy();
-  expect((screen.getByRole("link", { name: "Подробнее: Будет ли снег?" })).getAttribute("href"))
-    .toBe("/events/event-1");
-  expect(screen.getByText("Да · 225 долей")).toBeTruthy();
+  const position = screen.getByRole("link", { name: /Будет ли снег\? Да 225 долей/ });
+  expect(position.getAttribute("href")).toBe("/events/event-1");
+  expect(screen.getByText("225 долей").closest("a")).toBe(position);
   expect(screen.getByLabelText("Доступный баланс").textContent).toContain("875");
 });
 
@@ -401,7 +594,7 @@ test("created events tab loads the user's events and opens their details", async
   open("/account");
   await userEvent.setup().click(await screen.findByRole("button", { name: "Созданные" }));
   expect(await screen.findByText("Моё событие?")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Подробнее: Моё событие?" }).getAttribute("href")).toBe("/events/event-2");
+  expect(screen.getByRole("link", { name: "Моё событие?" }).getAttribute("href")).toBe("/events/event-2");
   await userEvent.setup().click(screen.getByRole("button", { name: "Мои позиции" }));
   expect(await screen.findByText("Открытых позиций пока нет.")).toBeTruthy();
 });
@@ -420,4 +613,25 @@ test("keeps created events selected when returning to the browser tab", async ()
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(await screen.findByText("Моё событие?")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Созданные" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("account links to profile editing and displays the saved name", async () => {
+  let profile = { displayName: "Полина", bio: "Описание", email: "" };
+  vi.stubGlobal("fetch", vi.fn(async (path: string, options?: RequestInit) => {
+    if (path === "/api/auth/session") return json({ user });
+    if (path === "/api/me/profile") {
+      if (options?.method === "PUT") profile = JSON.parse(String(options.body));
+      return json({ userId: user.id, profile });
+    }
+    return json({ items: [] });
+  }));
+  const actor = userEvent.setup();
+  open("/account");
+  await screen.findByRole("heading", { name: "Полина" });
+  await actor.click(screen.getByRole("link", { name: "Редактировать" }));
+  const name = await screen.findByLabelText("Имя");
+  await actor.clear(name);
+  await actor.type(name, "Новое имя");
+  await actor.click(screen.getByRole("button", { name: "Сохранить" }));
+  expect(await screen.findByRole("heading", { name: "Новое имя" })).toBeTruthy();
 });

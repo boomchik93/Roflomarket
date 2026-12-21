@@ -1,0 +1,257 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 280" fill="none">
+  <title>Рофлик — кот с монеткой</title>
+  <defs>
+    <linearGradient id="fur" x2=".24" y2="1">
+      <stop stop-color="#fffefa"/><stop offset=".76" stop-color="#fff5e3"/><stop offset="1" stop-color="#f2bcac"/>
+    </linearGradient>
+    <linearGradient id="silk" x2=".2" y2="1">
+      <stop stop-color="#f04657"/><stop offset="1" stop-color="#a20e39"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".6" y2="1">
+      <stop stop-color="#fff8b6"/><stop offset=".55" stop-color="#ffce55"/><stop offset="1" stop-color="#ff8e28"/>
+    </linearGradient>
+    <g id="paw-shape">
+      <path d="M174 192Q204 201 231 164C239 150 248 145 256 151Q272 145 275 163C281 183 239 227 197 231Z" fill="url(#fur)"/>
+      <path d="M254 151l-3 7m16-6-3 8" stroke-width="3.5"/>
+    </g>
+  </defs>
+  <style>
+    @media (prefers-reduced-motion:no-preference) {
+      .coin {transform-origin:260px 95px;animation:toss 3.8s infinite}
+      .paw {transform-origin:191px 205px;animation:catch 3.8s infinite}
+      .eyes {transform-origin:145px 122px;animation:blink 5s infinite}
+      .tail {transform-origin:90px 240px;animation:wave 3.1s ease-in-out infinite}
+      .star {transform-box:fill-box;transform-origin:center;animation:shine 1.9s ease-in-out infinite alternate}
+      .late {animation-delay:-1.4s}
+      .head {transform-origin:145px 168px;animation:watch 3.8s ease-in-out infinite}
+    }
+    @keyframes toss {
+      0%,35%,100% {transform:translate(-5px,32px)}
+      38% {transform:translate(-5px,39px);animation-timing-function:ease-out}
+      51% {transform:translate(0,-34px) scaleX(.1) rotate(25deg);animation-timing-function:ease-out}
+      61% {transform:translate(2px,-51px) rotate(12deg);animation-timing-function:ease-in}
+      71% {transform:translate(0,-34px) scaleX(.1) rotate(-24deg);animation-timing-function:ease-in}
+      84% {transform:translate(-5px,40px)}
+      89% {transform:translate(-5px,32px)}
+    }
+    @keyframes catch {0%,35%,100%{transform:rotate(0)}38%,84%{transform:rotate(6deg)}45%{transform:rotate(-9deg)}60%,80%,89%{transform:rotate(0)}}
+    @keyframes watch {0%,36%,90%,100%{transform:rotate(0)}60%{transform:rotate(-6deg)}}
+    @keyframes wave {0%,100%{transform:rotate(-6deg)}50%{transform:rotate(9deg)}}
+    @keyframes blink {0%,22%,26%,100%{transform:scaleY(1)}24%{transform:scaleY(.08)}}
+    @keyframes shine {from{opacity:.35;transform:scale(.6)}to{opacity:1;transform:scale(1.13)}}
+    .prop, .concern, :target:not(#winter, #feed-dress, #feed-undress) ~ g .coin,
+    :is(#error, #winter-error):target ~ g .smile, :is(#missing, #winter-missing):target ~ g .smile { display:none }
+    :is(#loading, #winter-loading):target ~ g .glass, :is(#empty, #winter-empty):target ~ g .lens,
+    :is(#error, #winter-error):target ~ g .warning, :is(#missing, #winter-missing):target ~ g .map,
+    :is(#error, #winter-error):target ~ g .concern, :is(#missing, #winter-missing):target ~ g .concern { display:inline }
+    :target:not(#winter, #feed-dress, #feed-undress) ~ g .paw { animation:none }
+    @media (prefers-reduced-motion:no-preference) {
+      .glass { transform-origin:256px 104px;animation:flip 2.6s ease-in-out infinite }
+      .sand { animation:drain 2.6s linear infinite }
+      .lens { transform-origin:250px 157px;animation:search 3.6s ease-in-out infinite }
+      :is(#empty, #winter-empty):target ~ g .head { animation:look 3.6s ease-in-out infinite }
+      :is(#error, #winter-error):target ~ g .head { animation:shake 4s ease-in-out infinite }
+      .warning { transform-origin:257px 130px;animation:alert 4s ease-in-out infinite }
+      .map { transform-origin:254px 144px;animation:unfold 4.5s ease-in-out infinite }
+      :is(#missing, #winter-missing):target ~ g .head { animation:tilt 4.5s ease-in-out infinite }
+    }
+    @keyframes flip {0%,75% {transform:rotate(0)}100% {transform:rotate(180deg)}}
+    @keyframes drain {0%{transform:translateY(-13px)}75%,100%{transform:translateY(14px)}}
+    @keyframes search {0%,100%{transform:rotate(8deg)}50%{transform:rotate(-34deg)}}
+    @keyframes look {0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+    @keyframes shake {0%,32%,100%{transform:rotate(0)}8%,24%{transform:rotate(-5deg)}16%{transform:rotate(5deg)}}
+    @keyframes alert {0%,30%,100%{transform:scale(1)}15%{transform:scale(1.12)}}
+    @keyframes unfold {0%,90%,100%{transform:scaleX(.4)}18%,70%{transform:scaleX(1)}}
+    @keyframes tilt {0%,100%{transform:rotate(0)}25%,72%{transform:rotate(9deg)}}
+    :is(#buy, #winter-buy):target ~ g .ticket, :is(#sell, #winter-sell):target ~ g .purse,
+    :is(#win, #winter-win):target ~ g .prize, :is(#loss, #winter-loss):target ~ g .heart,
+    :is(#loss, #winter-loss):target ~ g .concern { display:inline }
+    :is(#loss, #winter-loss):target ~ g .smile { display:none }
+    @media (prefers-reduced-motion:no-preference) {
+      .ticket { transform-origin:254px 144px;animation:stamp 3s ease-in-out infinite }
+      .tick { stroke-dasharray:48;animation:approve 3s ease-in-out infinite }
+      .payment { animation:deposit 2.8s ease-in infinite }
+      .cup { animation:lift 3s ease-in-out infinite }
+      .confetti { animation:celebrate 3s ease-out infinite }
+      .heart { transform-origin:257px 119px;animation:pulse 3.8s ease-in-out infinite }
+      :is(#loss, #winter-loss):target ~ g .head { animation:nod 3.8s ease-in-out infinite }
+    }
+    @keyframes stamp {0%,100%{transform:rotate(-7deg)}25%,75%{transform:rotate(5deg)}}
+    @keyframes approve {0%,10%,100%{stroke-dashoffset:48}35%,88%{stroke-dashoffset:0}}
+    @keyframes deposit {0%,12%{transform:translateY(-28px);opacity:0}20%,55%{opacity:1}60%,100%{transform:translateY(50px);opacity:0}}
+    @keyframes lift {0%,70%,100%{transform:translateY(0)}25%,45%{transform:translateY(-17px)}}
+    @keyframes celebrate {0%,15%{opacity:0;transform:translateY(12px)}30%{opacity:1;transform:translateY(-12px)}75%,100%{opacity:0;transform:translateY(32px)}}
+    @keyframes pulse {0%,32%,58%,100%{transform:scale(.92)}20%,45%{transform:scale(1.09)}}
+    @keyframes nod {0%,75%,100%{transform:translateY(0)}38%{transform:translateY(7px)}}
+    .holiday-hat, .feed-front-paw, .feed-hat-sparks { display:none }
+    :is([id^="winter"], #feed-dress):target ~ g .holiday-hat { display:inline }
+    @media (prefers-reduced-motion:no-preference) {
+      #feed-dress:target ~ g { --hat-scene-duration:1.65s }
+      #feed-undress:target ~ g { --hat-scene-duration:1.5s }
+      :is(#feed-dress, #feed-undress):target ~ g .holiday-hat { display:inline; transform-origin:155px 67px }
+      :is(#feed-dress, #feed-undress):target ~ g .head { animation:watch 3.8s var(--hat-scene-duration) ease-in-out infinite }
+      :is(#feed-dress, #feed-undress):target ~ g .coin {
+        display:inline; animation:feed-coin-return var(--hat-scene-duration) both, toss 3.8s var(--hat-scene-duration) infinite;
+      }
+      :is(#feed-dress, #feed-undress):target ~ g .paw {
+        animation:feed-coin-return var(--hat-scene-duration) steps(1,end) both, catch 3.8s var(--hat-scene-duration) infinite;
+      }
+      :is(#feed-dress, #feed-undress):target ~ g .feed-front-paw {
+        display:inline; transform-origin:191px 205px;
+      }
+      :is(#feed-dress, #feed-undress):target ~ g .feed-hat-sparks { display:inline; transform-origin:125px 60px }
+      #feed-dress:target ~ g .holiday-hat { animation:feed-put-on var(--hat-scene-duration) both }
+      #feed-dress:target ~ g .feed-front-paw { animation:feed-reach-up var(--hat-scene-duration) both }
+      #feed-dress:target ~ g .feed-hat-sparks { animation:feed-snow-pop .57s 1.05s ease-out both }
+      #feed-undress:target ~ g .holiday-hat { animation:feed-take-off var(--hat-scene-duration) both }
+      #feed-undress:target ~ g .feed-front-paw { animation:feed-sweep-down var(--hat-scene-duration) both }
+      #feed-undress:target ~ g .feed-hat-sparks { fill:#ffce76; animation:feed-snow-pop .55s .27s ease-out both }
+    }
+    @keyframes feed-put-on {
+      0% { opacity:0; transform:translate(116px, 115px) rotate(32deg) scale(.8) }
+      17%,31% { opacity:1; transform:translate(105px, 82px) rotate(28deg); animation-timing-function:ease-in-out }
+      53% { transform:translate(37px, -8px) rotate(-12deg); animation-timing-function:ease-in-out }
+      69% { transform:translate(0, 3px) rotate(-5deg) scale(1.04,.94) }
+      77% { transform:translateY(-2px) rotate(2deg) }
+      89%,100% { transform:none }
+    }
+    @keyframes feed-reach-up {
+      0% { transform:rotate(5deg); animation-timing-function:ease-out }
+      17%,31% { transform:rotate(-6deg); animation-timing-function:ease-in-out }
+      53% { transform:translate(10px,-48px) rotate(-54deg); animation-timing-function:ease-in-out }
+      69%,77% { transform:translate(-3px,-47px) rotate(-77deg); animation-timing-function:ease-in-out }
+      94% { transform:none; opacity:1 }
+      100% { transform:none; opacity:0 }
+    }
+    @keyframes feed-take-off {
+      0%,23% { opacity:1; transform:none; animation-timing-function:ease-out }
+      39% { transform:translate(36px,-12px) rotate(-10deg); animation-timing-function:ease-in-out }
+      59%,74% { opacity:1; transform:translate(108px,65px) rotate(22deg) scale(.92) }
+      93%,100% { opacity:0; transform:translate(124px,125px) rotate(36deg) scale(.65) }
+    }
+    @keyframes feed-sweep-down {
+      0% { transform:none; animation-timing-function:ease-in-out }
+      23% { transform:translate(-3px,-47px) rotate(-77deg); animation-timing-function:ease-out }
+      39% { transform:translate(9px,-49px) rotate(-56deg); animation-timing-function:ease-in-out }
+      59%,74% { transform:translate(8px,-13px) rotate(-7deg); animation-timing-function:ease-in-out }
+      88% { transform:translate(11px,17px) rotate(10deg) }
+      94% { transform:none; opacity:1 }
+      100% { transform:none; opacity:0 }
+    }
+    @keyframes feed-snow-pop {
+      0% { opacity:0; transform:scale(.35) }
+      24% { opacity:1 }
+      100% { opacity:0; transform:translateY(-20px) scale(1.45) }
+    }
+    @keyframes feed-coin-return { 0%,88% { opacity:0 } 100% { opacity:1 } }
+  </style>
+  <g id="feed-dress"/><g id="feed-undress"/>
+  <g id="winter"/><g id="winter-buy"/><g id="winter-sell"/><g id="winter-win"/><g id="winter-loss"/><g id="winter-loading"/><g id="winter-empty"/><g id="winter-error"/><g id="winter-missing"/>
+  <g id="buy"/><g id="sell"/><g id="win"/><g id="loss"/>
+  <g id="loading"/><g id="empty"/><g id="error"/><g id="missing"/>
+  <ellipse cx="145" cy="257" rx="113" ry="12" fill="#360e23" opacity=".22"/>
+  <g fill="#ffd076">
+    <path class="star" d="M37 68Q39 87 53 89Q39 91 37 110Q35 91 21 89Q35 87 37 68"/>
+    <path class="star late" d="M302 99Q303 111 314 113Q303 115 302 127Q300 115 290 113Q300 111 302 99"/>
+    <path class="star late" d="M128 14Q129 26 139 27Q129 29 128 40Q126 29 117 27Q126 26 128 14"/>
+  </g>
+  <g stroke="#501129" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+    <g class="tail">
+      <path d="M109 248C38 264 13 219 21 179C26 156 56 160 54 183C51 218 63 223 104 212Z" fill="url(#fur)"/>
+      <path d="M20 197Q36 204 53 192L54 204Q38 217 23 209" fill="#f3b0a0" stroke="none"/>
+    </g>
+    <g class="paw"><use href="#paw-shape"/></g>
+    <path d="M104 155C70 180 65 224 87 248Q144 266 204 247Q221 197 179 158" fill="url(#fur)"/>
+    <path d="M75 241c-1-21 45-22 49 1 4 22-50 24-49-1Zm95 2c1-23 45-25 50-4 5 23-51 26-50 4Z" fill="#fff5e5"/>
+    <path d="M92 249v6m12-6v7m85-7v6m12-7v6" stroke-width="3.5"/>
+    <path d="M125 196Q139 220 119 226Q97 230 96 205" fill="#fff8eb"/>
+    <path d="M113 169Q82 222 44 204L60 190 44 175Q79 191 96 157Z" fill="url(#silk)"/>
+    <path d="M90 146Q144 173 189 145L198 173Q153 205 92 179Q80 171 90 146Z" fill="url(#silk)"/>
+    <path d="M111 168q33 15 73-3" stroke="#ff8187" stroke-width="4"/>
+    <g class="head">
+      <path d="M65 98Q52 23 72 33Q94 39 115 61Q135 53 161 59Q189 27 203 32Q214 37 207 94C235 151 190 172 142 173C84 176 40 150 65 98Z" fill="url(#fur)"/>
+      <path d="M74 85 72 49Q88 56 100 69ZM177 65 197 46 196 82Z" fill="#ff9d98" stroke="none"/>
+      <path d="M122 62l7 16 8-18 7 12 7-12" fill="#fac5b4" stroke="none"/>
+      <g class="holiday-hat">
+        <path d="M66 61C66 31 79 15 105 13C84 -3 50 4 38 25C57 20 69 26 70 41C86 22 120 18 143 37C153 45 159 56 160 66Z" fill="url(#silk)"/>
+        <path d="M105 14C124 16 145 35 153 53" stroke="#ff8f9b" stroke-width="4" fill="none"/>
+        <path d="M63 59Q106 46 158 57Q169 61 165 73Q163 80 153 78Q110 69 67 81Q58 80 56 73Q53 64 63 59Z" fill="#fff9ee"/>
+        <circle cx="37" cy="27" r="13" fill="#fff9ee"/>
+        <path d="M30 24Q35 18 41 21M65 66Q109 54 153 64" fill="none" stroke="#ffdccc" stroke-width="3"/>
+      </g>
+      <g class="eyes" fill="#421227" stroke="none">
+        <ellipse cx="121" cy="117" rx="12" ry="17"/>
+        <ellipse cx="183" cy="112" rx="11" ry="16"/>
+        <g fill="white"><circle cx="125" cy="110" r="4.6"/><circle cx="186" cy="106" r="4.4"/></g>
+      </g>
+      <path d="M149 130q5-4 11-1l-5 5Z" fill="#7c2541" stroke-width="3"/>
+      <g class="smile"><path d="M141 138q6 9 14-4 8 11 15 1" stroke-width="3.7"/>
+      <path d="M145 141q10 20 21-2l-11-4Z" fill="#ec6d79" stroke-width="3"/></g>
+      <path class="concern" d="M147 146q9-8 17-1" stroke-width="4"/>
+      <path d="M91 137l11 1m91-5 8-2" stroke="#f59b98" stroke-width="8"/>
+      <path d="M81 128l-27-5m28 16-28 6m153-23 16-6m-15 17 18 2" stroke-width="3.5"/>
+    </g>
+    <g class="feed-front-paw"><use href="#paw-shape"/></g>
+    <g class="feed-hat-sparks" fill="#8acbf5" stroke="none">
+      <path d="M200 25q3 13 16 16-13 3-16 16-3-13-16-16 13-3 16-16ZM63 58q2 11 13 13-11 2-13 13-2-11-13-13 11-2 13-13ZM240 78q2 8 10 10-8 2-10 10-2-8-10-10 8-2 10-10Z"/>
+      <circle cx="177" cy="21" r="3"/><circle cx="56" cy="94" r="4"/><circle cx="218" cy="61" r="5"/>
+    </g>
+    <g class="prop glass" stroke-width="5">
+      <path d="M232 69H280Q280 92 262 104Q280 116 280 139H232Q232 116 250 104Q232 92 232 69Z" fill="#fff9ee"/>
+      <path d="M239 83H273L256 102ZM239 133L256 121 273 133" fill="#ee9526" stroke="none"/>
+      <circle class="sand" cx="256" cy="106" r="3" fill="#f3a130" stroke="none"/>
+      <path d="M227 68H285M227 140H285" stroke-width="10"/>
+    </g>
+    <g class="prop lens">
+      <path d="M248 150L233 118" stroke-width="14"/>
+      <circle cx="221" cy="87" r="36" fill="#caf3fc" fill-opacity=".54" stroke-width="10"/>
+      <circle cx="221" cy="87" r="36" stroke="#ffbf52" stroke-width="4"/>
+      <path d="M202 81q3-11 15-14" stroke="white" stroke-width="7"/>
+    </g>
+    <g class="prop warning">
+      <path d="M249 67Q257 53 265 67L296 122Q302 135 288 135H226Q212 135 218 122Z" fill="url(#gold)"/>
+      <path d="M257 86v20m0 14v.1" stroke-width="9"/>
+    </g>
+    <g class="prop map" stroke-width="4">
+      <path d="M217 84L244 73 270 84 297 73V136L270 147 244 136 217 147Z" fill="#ffefc1"/>
+      <path d="M244 77V133L270 144V87Z" fill="#ffd28a" stroke="none"/>
+      <path d="M225 125Q233 92 256 115T284 96" stroke-dasharray="4 7"/>
+      <path d="M279 87l11 11m0-11-11 11" stroke="#c42944" stroke-width="6"/>
+    </g>
+    <g class="prop ticket">
+      <rect x="224" y="58" width="57" height="77" rx="8" fill="#ffbf59" transform="rotate(-10 254 110)"/>
+      <rect x="230" y="65" width="60" height="77" rx="8" fill="#fff6de"/>
+      <path d="M241 78H278M241 128H278" stroke="#f4ab58" stroke-width="4"/>
+      <path class="tick" d="M245 103l10 10 20-22" stroke="#981536" stroke-width="8"/>
+    </g>
+    <g class="prop purse">
+      <g class="payment">
+        <circle cx="260" cy="58" r="20" fill="url(#gold)" stroke-width="4"/>
+        <path d="M252 53h16m-8 0v13" stroke-width="4"/>
+      </g>
+      <rect x="221" y="91" width="75" height="52" rx="12" fill="url(#silk)"/>
+      <path d="M232 102h49" stroke="#fe8590" stroke-width="4"/>
+      <rect x="270" y="109" width="31" height="20" rx="7" fill="#ffdf91"/>
+      <circle cx="280" cy="119" r="3" fill="#501129" stroke="none"/>
+    </g>
+    <g class="prop prize">
+      <g class="cup" fill="url(#gold)" stroke-width="5">
+        <path d="M236 69h-19q0 34 27 33m36-33h19q0 34-27 33"/>
+        <path d="M230 58h56q-1 48-22 54v19l15 3v9h-42v-9l15-3v-19q-21-6-22-54Z"/>
+        <path d="M258 68l5 10 11 1-8 8 2 11-10-5-10 5 2-11-8-8 11-1Z" fill="#a2213b" stroke="none"/>
+      </g>
+      <path class="confetti" d="M33 53l8 9m47-28 4 9m79-12 8-8m59 7-5-7m61 22 9-10M21 136l-6 7" stroke="#fc9b36" stroke-width="8"/>
+    </g>
+    <g class="prop heart">
+      <path d="M256 143C183 98 239 63 256 94C274 63 329 98 256 143Z" fill="url(#silk)"/>
+      <path d="M247 116l16-12" stroke="#ffdfad" stroke-width="13"/>
+      <path d="M254 109l3 4" stroke-width="3"/>
+    </g>
+    <g class="coin" stroke-width="4">
+      <circle cx="260" cy="95" r="30" fill="#ec7a29"/>
+      <circle cx="258" cy="92" r="28" fill="url(#gold)" stroke="#fff1a7" stroke-width="3"/>
+      <circle cx="258" cy="92" r="22" stroke="#c36424" stroke-width="2"/>
+      <path d="M250 85c1-10 18-10 16 1-1 5-9 5-8 11m0 8v.3" stroke="#863312" stroke-width="6"/>
+    </g>
+  </g>
+</svg>
