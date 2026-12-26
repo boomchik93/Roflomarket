@@ -22,6 +22,9 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      outcome: ${{ steps.deploy.outcome }}
+      retry_safe: ${{ steps.deploy.outputs.retry_safe }}
     steps:
       - name: Checkout tested commit
         uses: actions/checkout@v7
@@ -29,9 +32,47 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
       - name: Deploy tested commit over SSH
+        id: deploy
+        continue-on-error: true
         env:
           ROFLO_DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
           ROFLO_SSH_KEY: ${{ secrets.ROFLO_SSH_KEY }}
           ROFLO_SSH_KNOWN_HOSTS: ${{ secrets.ROFLO_SSH_KNOWN_HOSTS }}
           ROFLO_SSH_USER: ${{ secrets.ROFLO_SSH_USER }}
         run: bash deploy/deploy-over-ssh.sh
+
+  retry-connection:
+    needs: deploy
+    if: needs.deploy.result == 'success' && needs.deploy.outputs.retry_safe == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Retry deployment from a fresh runner
+        env:
+          ROFLO_DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+          ROFLO_SSH_KEY: ${{ secrets.ROFLO_SSH_KEY }}
+          ROFLO_SSH_KNOWN_HOSTS: ${{ secrets.ROFLO_SSH_KNOWN_HOSTS }}
+          ROFLO_SSH_USER: ${{ secrets.ROFLO_SSH_USER }}
+        run: bash deploy/deploy-over-ssh.sh
+
+  deployment-result:
+    needs: [deploy, retry-connection]
+    if: always() && needs.deploy.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report deployment result
+        env:
+          PRIMARY_RESULT: ${{ needs.deploy.result }}
+          PRIMARY_OUTCOME: ${{ needs.deploy.outputs.outcome }}
+          RETRY_SAFE: ${{ needs.deploy.outputs.retry_safe }}
+          RETRY_RESULT: ${{ needs.retry-connection.result }}
+        run: |
+          if [[ "$PRIMARY_RESULT" == success && "$PRIMARY_OUTCOME" == success ]]; then exit 0; fi
+          if [[ "$PRIMARY_RESULT" == success && "$RETRY_SAFE" == true && "$RETRY_RESULT" == success ]]; then exit 0; fi
+          echo 'Deployment failed or could not be verified.' >&2
+          exit 1
