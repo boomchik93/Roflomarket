@@ -38,6 +38,11 @@ for attempt in 1 2 3 4; do
   echo "SSH status check failed (attempt $attempt/4)." >&2
   if (( attempt < 4 )); then sleep 3; fi
 done
-[[ "$ready" == true ]] || { echo 'Unable to establish deployment connection.' >&2; exit 1; }
+if [[ "$ready" != true ]]; then
+  echo 'Unable to establish deployment connection; deployment has not started.' >&2
+  # Only this pre-deployment failure is safe to retry from another runner.
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf 'retry_safe=true\n' >> "$GITHUB_OUTPUT"; fi
+  exit 1
+fi
 ssh "${ssh_options[@]}" -o ControlMaster=no "$host" \
   "bash -s -- '$ROFLO_DEPLOY_SHA'" < deploy/deploy-server.sh

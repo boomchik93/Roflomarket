@@ -128,7 +128,7 @@ test('backup or migration failure prevents application update', t => {
 test('SSH wrapper pins the host key and removes temporary credentials', t => {
   const dir = mkdtempSync(join(tmpdir(), 'roflomarket-ssh-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const bin = join(dir, 'bin'), scratch = join(dir, 'scratch'), log = join(dir, 'ssh-log');
+  const bin = join(dir, 'bin'), scratch = join(dir, 'scratch'), log = join(dir, 'ssh-log'), output = join(dir, 'output');
   mkdirSync(bin); mkdirSync(scratch);
   writeFileSync(join(bin, 'ssh'), `#!/bin/sh
 printf '%s\n' "$*" >> "$ROFLO_MOCK_LOG"
@@ -148,7 +148,8 @@ esac
   writeFileSync(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: scratch,
     ROFLO_DEPLOY_SHA: sha, ROFLO_SSH_KEY: 'test-private-key', ROFLO_SSH_KNOWN_HOSTS: 'test-known-host',
-    ROFLO_SSH_USER: 'deployer', ROFLO_MOCK_LOG: log, ROFLO_MOCK_COUNT: join(dir, 'count') };
+    ROFLO_SSH_USER: 'deployer', ROFLO_MOCK_LOG: log, ROFLO_MOCK_COUNT: join(dir, 'count'), GITHUB_OUTPUT: output };
+  writeFileSync(output, '');
   const result = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], { env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const calls = readFileSync(log, 'utf8');
@@ -175,12 +176,15 @@ esac
   const failedCalls = readFileSync(log, 'utf8');
   assert.equal((failedCalls.match(/roflomarket-status/g) || []).length, 4);
   assert.doesNotMatch(failedCalls, /bash -s --/);
+  assert.equal(readFileSync(output, 'utf8'), 'retry_safe=true\n');
+  writeFileSync(output, '');
   rmSync(log); rmSync(env.ROFLO_MOCK_COUNT);
   const uncertain = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
     env: { ...env, ROFLO_MOCK_DEPLOY_EXIT: '255' }, encoding: 'utf8',
   });
   assert.notEqual(uncertain.status, 0);
   assert.equal((readFileSync(log, 'utf8').match(/bash -s --/g) || []).length, 1);
+  assert.equal(readFileSync(output, 'utf8'), '');
   assert.deepEqual(readdirSync(scratch), []);
   const invalid = spawnSync('bash', ['deploy/deploy-over-ssh.sh'], {
     env: { ...env, ROFLO_DEPLOY_SHA: 'not-a-commit' }, encoding: 'utf8',
