@@ -60,3 +60,28 @@ export async function listEvents(pool: pg.Pool, params: URLSearchParams) {
     ) ${query} ORDER BY ${order}`, [q, filter, size + 1, (Number(page)-1)*size]);
   return { items: rows.slice(0, size).map(describe), hasMore: rows.length > size };
 }
+
+// Reconstruct each post-trade quote from the immutable trade ledger. Running totals
+// are calculated before limiting the result so older trades still affect reserves.
+export async function getQuoteHistory(pool: pg.Pool, id: string) {
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))
+    throw new HttpError(400, 'INVALID_INPUT', 'eventId');
+  const { rows } = await pool.query(`
+    SELECT * FROM (
+      SELECT created_at AS at,
+        500 + sum(CASE WHEN side='BUY' THEN amount ELSE -amount END)
+          OVER (ORDER BY created_at, id) AS bank,
+        sum(CASE WHEN outcome='YES' THEN CASE WHEN side='BUY' THEN shares ELSE -shares END ELSE 0 END)
+          OVER (ORDER BY created_at, id) AS yes,
+        sum(CASE WHEN outcome='NO' THEN CASE WHEN side='BUY' THEN shares ELSE -shares END ELSE 0 END)
+          OVER (ORDER BY created_at, id) AS no,
+        id
+      FROM trades WHERE event_id=$1
+    ) snapshots ORDER BY at DESC, id DESC LIMIT 240`, [id]);
+  return { items: rows.reverse().map(row => {
+    const yes = BigInt(row.bank) - BigInt(row.yes);
+    const no = BigInt(row.bank) - BigInt(row.no);
+    if (yes <= 0n || no <= 0n || yes * no < 250000n) throw new Error('Invalid historical reserves');
+    return { at: new Date(row.at).getTime(), YES: Number(yes + no) / Number(no), NO: Number(yes + no) / Number(yes) };
+  }) };
+}

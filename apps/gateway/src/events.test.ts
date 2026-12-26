@@ -59,6 +59,10 @@ test('N03 public events API on PostgreSQL', { skip: !process.env.DATABASE_URL },
   const updated = await detail();
   assert.deepEqual(updated.quotes.YES.unitPrice, { numerator: '625', denominator: '1025' });
   assert.deepEqual(updated.quotes.NO.multiplier, { numerator: '1025', denominator: '400' });
+  const history = await (await get('/' + id + '/quote-history')).json();
+  assert.equal(history.items.length, 1);
+  assert.equal(history.items[0].YES, 1025 / 625);
+  assert.equal(history.items[0].NO, 1025 / 400);
 
   await pool.query("UPDATE events SET closes_at=now() WHERE id=$1", [id]);
   const expired = await detail();

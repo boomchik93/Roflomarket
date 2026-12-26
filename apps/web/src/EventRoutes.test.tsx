@@ -160,7 +160,7 @@ test('the feed opens the selected outcome and restores filters without another s
   const paths = request.mock.calls.map(([url]) => url);
   expect(paths.filter(url => url === '/api/auth/session')).toHaveLength(1);
   expect(paths.filter(url => url.startsWith('/api/events'))).toEqual([
-    '/api/events' + search, '/api/events/' + id, '/api/events' + search,
+    '/api/events' + search, '/api/events/' + id, '/api/events/' + id + '/quote-history', '/api/events' + search,
   ]);
 });
 
