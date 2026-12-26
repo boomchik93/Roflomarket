@@ -63,6 +63,22 @@ export function QuoteHistory({ event, initialSide, stale }: {
   const [selectedAt, setSelectedAt] = useState<number | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void fetch(`${import.meta.env.BASE_URL}api/events/${encodeURIComponent(event.id)}/quote-history`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then((data: unknown) => {
+        if (controller.signal.aborted || !data || typeof data !== 'object' || !('items' in data) || !Array.isArray(data.items)) return;
+        const serverPoints = data.items.filter(isPoint);
+        setPoints(previous => {
+          const merged = new Map<number, Point>();
+          for (const point of [...serverPoints, ...previous]) merged.set(point.at, point);
+          return [...merged.values()].sort((a, b) => a.at - b.at).slice(-maxPoints);
+        });
+      }).catch(() => { /* Keep locally observed quotes if history is unavailable. */ });
+    return () => controller.abort();
+  }, [event.id]);
+
+  useEffect(() => {
     if (!event.quotes || event.status !== 'OPEN') return;
     const snapshot = { at: Date.now(), YES: coefficient(event.quotes.YES), NO: coefficient(event.quotes.NO) };
     if (!isPoint(snapshot)) return;
@@ -137,7 +153,7 @@ export function QuoteHistory({ event, initialSide, stale }: {
       {points.length < 2 && (event.status === 'OPEN'
         ? 'Линия появится после следующего наблюдения котировки. '
         : 'До закрытия торгов сохранена одна котировка. ')}
-      История наблюдений в этом браузере. Котировки между полученными снимками могут отличаться.
+      История сделок и наблюдений в этом браузере. Котировки между снимками могут отличаться.
     </p>
   </section>;
 }

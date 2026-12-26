@@ -1,4 +1,4 @@
-import { getEvent, listEvents } from './events.js';
+import { getEvent, getQuoteHistory, listEvents } from './events.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, randomBytes, randomUUID, scrypt as callbackScrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -193,6 +193,9 @@ export function createApp(pool = new pg.Pool({ connectionString: process.env.DAT
       }
       if (req.method === 'GET' && path === '/api/events')
         return send(res, 200, await listEvents(pool, url.searchParams));
+      const quoteHistory = /^\/api\/events\/([^/]+)\/quote-history$/.exec(path);
+      if (req.method === 'GET' && quoteHistory)
+        return send(res, 200, await getQuoteHistory(pool, quoteHistory[1]));
       const details = /^\/api\/events\/([^/]+)$/.exec(path);
       if (req.method === 'GET' && details)
         return send(res, 200, await getEvent(pool, details[1]));
